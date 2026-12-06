@@ -13,6 +13,7 @@ import type {
 } from "./types";
 
 const EXPLEE_API = "https://api.explee.com/public/api/v1";
+const UPSTREAM_TIMEOUT_MS = 12_000;
 const DELIVERY_NOTE =
   "These are sample previews only. No emails or WhatsApp messages have been sent.";
 const TARGET_COUNTRIES = ["GH", "GB", "US"];
@@ -249,6 +250,7 @@ async function expleeJson<T>(path: string, apiKey: string, init?: RequestInit): 
   try {
     response = await fetch(`${EXPLEE_API}${path}`, {
       ...init,
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       headers: {
         "X-API-Key": apiKey,
         "Content-Type": "application/json",
@@ -293,6 +295,29 @@ function initialExpleeLeads(
   return companies
     .slice(0, MAX_EXPLEE_CONTACTS)
     .map((company, index) => companyLead(asRecord(company) as ExpleeCompany, index, request));
+}
+
+function completedExpleePreview(
+  summary: string,
+  icp: string,
+  estimatedMatches: number,
+  leads: SampleLead[]
+): PipelineResult | undefined {
+  if (!leads.length) return undefined;
+  const estimatedReplies = estimateReplies(estimatedMatches);
+
+  return {
+    engineUsed: "explee",
+    status: "completed",
+    businessSummary: summary,
+    icpSummary: icp,
+    estimatedMatches,
+    estimatedReplies,
+    estimatedMeetings: estimateMeetings(estimatedReplies),
+    leads,
+    deliveryNote:
+      "This sample uses the company details currently available. No emails or WhatsApp messages have been sent.",
+  };
 }
 
 function resultFromExpleeContacts(
@@ -372,7 +397,8 @@ export async function createPipelineSample(rawRequest: unknown): Promise<Pipelin
   const request = parsePipelineRequest(rawRequest);
   const requestedEngine = getEnvironment("OUTREACH_ENGINE").toLowerCase() || "mock";
   if (requestedEngine !== "treg" && requestedEngine !== "explee" && requestedEngine !== "mock") {
-    throw new PipelineError("OUTREACH_ENGINE must be treg, explee, or mock.", 500);
+    console.warn("Unknown sample provider setting. Returning mock sample data.");
+    return createMockPipelineResult(request);
   }
 
   if (requestedEngine === "mock") return createMockPipelineResult(request);
@@ -387,57 +413,82 @@ export async function createPipelineSample(rawRequest: unknown): Promise<Pipelin
         country: request.country,
       });
       return mapTregResult(tregResult, request);
-    } catch {
-      throw new PipelineError("The sample service is temporarily unavailable.", 502);
+    } catch (error) {
+      console.warn("Sample provider failed. Returning mock sample data.", error);
+      return createMockPipelineResult(request);
     }
   }
 
   const apiKey = getEnvironment("EXPLEE_API_KEY");
   if (!apiKey) return createMockPipelineResult(request);
 
-  const projectDomain = request.domain ? undefined : await getProjectDomain(apiKey);
+  let projectDomain: string | undefined;
+  if (!request.domain) {
+    try {
+      projectDomain = await getProjectDomain(apiKey);
+    } catch (error) {
+      console.warn("Optional business context lookup failed; continuing without it.", error);
+    }
+  }
+
   const effectiveRequest = request.domain || !projectDomain ? request : { ...request, domain: projectDomain };
   const summary = businessSummary(effectiveRequest, projectDomain);
   const icp = icpSummary(effectiveRequest);
   const definition = `${nicheLabel(effectiveRequest.niche) || "B2B"} potential customers for ${summary}`;
 
-  const companyData = await expleeJson<ExpleeSearchResponse>("/search/companies", apiKey, {
-    method: "POST",
-    body: JSON.stringify({
-      filters: {
-        definition,
-        geo_include: TARGET_COUNTRIES,
-        is_b2b: true,
-      },
-      page: 1,
-      page_size: MAX_EXPLEE_CONTACTS,
-    }),
-  });
+  let companyData: ExpleeSearchResponse;
+  try {
+    companyData = await expleeJson<ExpleeSearchResponse>("/search/companies", apiKey, {
+      method: "POST",
+      body: JSON.stringify({
+        filters: {
+          definition,
+          geo_include: TARGET_COUNTRIES,
+          is_b2b: true,
+        },
+        page: 1,
+        page_size: MAX_EXPLEE_CONTACTS,
+      }),
+    });
+  } catch (error) {
+    console.warn("Company search failed. Returning mock sample data.", error);
+    return createMockPipelineResult(request);
+  }
+
   const companies = Array.isArray(companyData.companies) ? companyData.companies : [];
   const leads = initialExpleeLeads(companies, effectiveRequest);
   const total = Number(asRecord(companyData.meta).total);
   const estimatedMatches = Number.isFinite(total) && total > 0 ? total : leads.length;
 
-  const task = await expleeJson<ExpleeTaskResponse>("/find-and-enrich", apiKey, {
-    method: "POST",
-    body: JSON.stringify({
-      company_filters: {
-        definition,
-        geo_include: TARGET_COUNTRIES,
-        is_b2b: true,
-      },
-      people_filters: {
-        job_titles: ["Founder", "Owner", "CEO", "Managing Director", "Head of Operations"],
-        geo: TARGET_COUNTRIES,
-        people_per_company_limit: 1,
-      },
-      max_contacts: MAX_EXPLEE_CONTACTS,
-      preset: "basic",
-    }),
-  });
+  let task: ExpleeTaskResponse;
+  try {
+    task = await expleeJson<ExpleeTaskResponse>("/find-and-enrich", apiKey, {
+      method: "POST",
+      body: JSON.stringify({
+        company_filters: {
+          definition,
+          geo_include: TARGET_COUNTRIES,
+          is_b2b: true,
+        },
+        people_filters: {
+          job_titles: ["Founder", "Owner", "CEO", "Managing Director", "Head of Operations"],
+          geo: TARGET_COUNTRIES,
+          people_per_company_limit: 1,
+        },
+        max_contacts: MAX_EXPLEE_CONTACTS,
+        preset: "basic",
+      }),
+    });
+  } catch (error) {
+    console.warn("Contact enrichment failed; using available company details.", error);
+    return completedExpleePreview(summary, icp, estimatedMatches, leads) ||
+      createMockPipelineResult(request);
+  }
 
   if (typeof task.task_id !== "string" || !task.task_id.trim()) {
-    throw new PipelineError("The sample service did not return a task ID.", 502);
+    console.warn("Contact enrichment returned no task ID; using available company details.");
+    return completedExpleePreview(summary, icp, estimatedMatches, leads) ||
+      createMockPipelineResult(request);
   }
 
   const estimatedReplies = estimateReplies(estimatedMatches);
@@ -497,12 +548,17 @@ export async function getPipelineTaskStatus(
 
   const apiKey = getEnvironment("EXPLEE_API_KEY");
   if (!apiKey) {
-    throw new PipelineError("The sample service is not configured.", 503);
+    return createMockPipelineResult(request);
   }
 
-  const response = await expleeJson<ExpleeTaskStatusResponse>(
-    `/find-and-enrich/${encodeURIComponent(taskId)}`,
-    apiKey
-  );
-  return resultFromExpleeContacts(context, taskId, response);
+  try {
+    const response = await expleeJson<ExpleeTaskStatusResponse>(
+      `/find-and-enrich/${encodeURIComponent(taskId)}`,
+      apiKey
+    );
+    return resultFromExpleeContacts(context, taskId, response);
+  } catch (error) {
+    console.warn("Contact status lookup failed. Returning mock sample data.", error);
+    return createMockPipelineResult(request);
+  }
 }

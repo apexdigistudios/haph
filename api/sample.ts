@@ -8,29 +8,58 @@ interface ApiRequest {
 interface ApiResponse {
   setHeader(name: string, value: string | string[]): void;
   status(code: number): ApiResponse;
-  json(body: unknown): void;
+  end(body: string): void;
 }
 
 export const maxDuration = 60;
 
-export default async function handler(req: ApiRequest, res: ApiResponse) {
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    return res.status(405).json({ error: "Method not allowed. Use POST." });
+function sendJson(res: ApiResponse, statusCode: number, body: unknown): void {
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.status(statusCode).end(JSON.stringify(body));
+}
+
+function parseRequestBody(body: unknown): unknown {
+  let parsed = body;
+  if (typeof body === "string") {
+    if (!body.trim()) throw new PipelineError("Invalid request body", 400);
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      throw new PipelineError("Invalid request body", 400);
+    }
   }
 
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    Array.isArray(parsed) ||
+    Object.keys(parsed).length === 0
+  ) {
+    throw new PipelineError("Invalid request body", 400);
+  }
+  return parsed;
+}
+
+export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   try {
-    const result = await createPipelineSample(req.body);
-    return res.status(200).json(result);
+    if (req.method !== "POST") {
+      res.setHeader("Allow", "POST");
+      sendJson(res, 405, { error: "Method not allowed. Use POST." });
+      return;
+    }
+
+    const result = await createPipelineSample(parseRequestBody(req.body));
+    sendJson(res, 200, result);
   } catch (error) {
     if (!(error instanceof PipelineError)) {
       console.error("Sample pipeline failed.", error);
     }
+
     const statusCode = error instanceof PipelineError ? error.statusCode : 500;
     const message =
       error instanceof PipelineError
         ? error.message
         : "The sample pipeline could not complete this request.";
-    return res.status(statusCode).json({ error: message });
+    sendJson(res, statusCode, { error: message });
   }
 }

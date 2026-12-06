@@ -19,15 +19,31 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
     throw new PipelineUnavailableError("The sample API is unavailable.");
   }
 
-  if (!response.headers.get("content-type")?.includes("application/json")) {
-    throw new PipelineUnavailableError("The sample API did not return JSON.");
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    throw new Error("The sample API response could not be read.");
   }
 
-  const payload = (await response.json()) as T & { error?: string };
-  if (!response.ok) {
-    throw new Error(payload.error || "The sample request could not be completed.");
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    throw new Error("The sample API returned a non-JSON response.");
   }
-  return payload;
+
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("The sample API returned an invalid JSON response.");
+  }
+
+  const data = payload as T & { error?: unknown };
+  if (!response.ok) {
+    throw new Error(
+      typeof data.error === "string" ? data.error : "The sample request could not be completed."
+    );
+  }
+  return data;
 }
 
 function pause(ms: number): Promise<void> {

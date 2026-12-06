@@ -29,6 +29,8 @@ export interface TregLookupRequest {
   sender_name?: string;
 }
 
+const UPSTREAM_TIMEOUT_MS = 12_000;
+
 export interface EnrichedCompany {
   domain: string;
   name: string;
@@ -489,72 +491,86 @@ export async function executeTregLookup(
 
     // Call treg.companies.enrich
     if (req.domain) {
-      const enrichRes = await fetch("https://treg.to/call/treg.companies.enrich", {
+      try {
+        const enrichRes = await fetch("https://treg.to/call/treg.companies.enrich", {
+          method: "POST",
+          headers: {
+            "X-Treg-Token": tregToken,
+            "X-Treg-Route-Max-Cost": "0.05",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ domain: clean }),
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        });
+
+        if (enrichRes.status === 402) {
+          warningMessage = "Balance low (HTTP 402). Showing the sample benchmark profile.";
+        } else if (enrichRes.ok) {
+          try {
+            const enrichJson = (await enrichRes.json()) as Record<string, unknown>;
+            if (typeof enrichJson.name === "string") enrichedCompany.name = enrichJson.name;
+            if (typeof enrichJson.industry === "string") enrichedCompany.industry = enrichJson.industry;
+            if (typeof enrichJson.description === "string") {
+              enrichedCompany.description = enrichJson.description.slice(0, 180);
+            }
+            creditsUsed += 1;
+          } catch (error) {
+            console.warn("Business enrichment returned invalid data; using the local profile.", error);
+          }
+        } else {
+          console.warn("Business enrichment was unavailable; using the local profile.", enrichRes.status);
+        }
+      } catch (error) {
+        console.warn("Business enrichment failed; using the local profile.", error);
+      }
+    }
+
+    // Call treg.companies.search for matching target accounts
+    try {
+      const searchRes = await fetch("https://treg.to/call/treg.companies.search", {
         method: "POST",
         headers: {
           "X-Treg-Token": tregToken,
           "X-Treg-Route-Max-Cost": "0.05",
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ domain: clean }),
+        body: JSON.stringify({
+          q: profile.industry,
+          countries: ["GH", "GB", "US"],
+          limit: 3,
+        }),
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
 
-      if (enrichRes.status === 402) {
-        warningMessage = "Treg balance low (HTTP 402). Showing the sample benchmark profile.";
-      } else if (enrichRes.ok) {
-        const enrichJson = await enrichRes.json();
-        if (enrichJson?.name) {
-          enrichedCompany.name = enrichJson.name;
+      if (searchRes.status === 402) {
+        warningMessage = "Balance low (HTTP 402). Showing the sample benchmark profile.";
+      } else if (searchRes.ok) {
+        try {
+          const searchJson = (await searchRes.json()) as { items?: unknown };
+          if (Array.isArray(searchJson.items) && searchJson.items.length > 0) {
+            matchedTargets = searchJson.items.slice(0, 3).map((item: any, i: number) => ({
+              id: `treg_live_${i + 1}`,
+              company_name: item.name || profile.targets[i]?.company_name || "Enterprise Account",
+              domain: item.domain || profile.targets[i]?.domain || "company.com",
+              country: item.country || profile.targets[i]?.country || "United States",
+              industry: item.industry || profile.targets[i]?.industry || profile.industry,
+              decision_maker: profile.targets[i]?.decision_maker || "Managing Director",
+              title: profile.targets[i]?.title || "Head of Procurement",
+              fit_score: 95 - i * 3,
+              contact_channels: ["Verified Work Email", "LinkedIn InMail"],
+              treg_verified: true,
+              why_they_buy: `High intent signal detected in ${item.country || "target market"} for ${profile.industry}.`,
+            }));
+            creditsUsed += 1;
+          }
+        } catch (error) {
+          console.warn("Company search returned invalid data; using the local profile.", error);
         }
-        if (enrichJson?.industry) {
-          enrichedCompany.industry = enrichJson.industry;
-        }
-        if (enrichJson?.description) {
-          enrichedCompany.description = enrichJson.description.slice(0, 180);
-        }
-        creditsUsed += 1;
       } else {
-        throw new Error(`Treg enrichment request failed with HTTP ${enrichRes.status}.`);
+        console.warn("Company search was unavailable; using the local profile.", searchRes.status);
       }
-    }
-
-    // Call treg.companies.search for matching target accounts
-    const searchRes = await fetch("https://treg.to/call/treg.companies.search", {
-      method: "POST",
-      headers: {
-        "X-Treg-Token": tregToken,
-        "X-Treg-Route-Max-Cost": "0.05",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        q: profile.industry,
-        countries: ["GH", "GB", "US"],
-        limit: 3,
-      }),
-    });
-
-    if (searchRes.status === 402) {
-      warningMessage = "Treg balance low (HTTP 402). Showing the sample benchmark profile.";
-    } else if (searchRes.ok) {
-      const searchJson = await searchRes.json();
-      if (Array.isArray(searchJson?.items) && searchJson.items.length > 0) {
-        matchedTargets = searchJson.items.slice(0, 3).map((item: any, i: number) => ({
-          id: `treg_live_${i + 1}`,
-          company_name: item.name || profile.targets[i]?.company_name || "Enterprise Account",
-          domain: item.domain || profile.targets[i]?.domain || "company.com",
-          country: item.country || profile.targets[i]?.country || "United States",
-          industry: item.industry || profile.targets[i]?.industry || profile.industry,
-          decision_maker: profile.targets[i]?.decision_maker || "Managing Director",
-          title: profile.targets[i]?.title || "Head of Procurement",
-          fit_score: 95 - i * 3,
-          contact_channels: ["Verified Work Email", "LinkedIn InMail"],
-          treg_verified: true,
-          why_they_buy: `High intent signal detected in ${item.country || "target market"} for ${profile.industry}.`,
-        }));
-        creditsUsed += 1;
-      }
-    } else {
-      throw new Error(`Treg company search failed with HTTP ${searchRes.status}.`);
+    } catch (error) {
+      console.warn("Company search failed; using the local profile.", error);
     }
   }
 
