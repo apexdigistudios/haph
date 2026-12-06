@@ -1,4 +1,4 @@
-import { getPipelineTaskStatus, PipelineError } from "../../src/server/pipeline";
+import { getPipelineTaskStatus, PipelineError } from "../../src/server/pipeline/index.js";
 
 interface ApiRequest {
   method?: string;

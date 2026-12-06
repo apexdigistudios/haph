@@ -1,16 +1,16 @@
-import { createMockPipelineResult } from "../../lib/mockPipeline";
-import { BRAND_CONFIG } from "../../config/brand";
+import { createMockPipelineResult } from "../../lib/mockPipeline.js";
+import { BRAND_CONFIG } from "../../config/brand.js";
 import {
   cleanDomain,
   executeTregDiscovery,
   type TregLookupResponse,
-} from "../tregService";
+} from "../tregService.js";
 import type {
   PipelineRequest,
   PipelineResult,
   PipelineStatusContext,
   SampleLead,
-} from "./types";
+} from "./types.js";
 
 const EXPLEE_API = "https://api.explee.com/public/api/v1";
 const UPSTREAM_TIMEOUT_MS = 12_000;

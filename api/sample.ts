@@ -1,4 +1,4 @@
-import { createPipelineSample, PipelineError } from "../src/server/pipeline";
+import { createPipelineSample, PipelineError } from "../src/server/pipeline/index.js";
 
 interface ApiRequest {
   method?: string;
