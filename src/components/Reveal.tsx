@@ -15,9 +15,8 @@ export interface RevealProps {
 }
 
 /**
- * Wraps children in a very smooth, slow scroll-reveal container.
- * Gentle 14px drift, 1000ms cubic-bezier(0.22, 1, 0.36, 1),
- * revealed once via IntersectionObserver (threshold 0.12, once: true).
+ * Reveals content with a soft-focus blur and vertical drift when it enters view.
+ * The shared observer settles each element once and respects reduced motion.
  */
 export function Reveal({
   children,

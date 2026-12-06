@@ -5,6 +5,7 @@ import Threads from "./Threads";
 import { WhatsAppEmailBadge, WhatsAppIcon, MailIcon } from "./icons/WhatsAppIcon";
 import type { SelectedVolume } from "./FreeSample";
 import { cn } from "../utils/cn";
+import { Reveal } from "./Reveal";
 
 export interface HeroSubmission {
   mode: "website" | "description";
@@ -132,7 +133,7 @@ export function Hero({ onSubmit, loading = false, selectedVolume, onClearVolume,
       <div className="relative mx-auto w-full min-w-0 max-w-7xl px-4 pb-12 pt-28 sm:px-6 sm:pb-14 sm:pt-36 md:px-8 md:pb-16 lg:pt-44">
         <div className="grid w-full min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:items-center lg:gap-10">
           {/* ---------- LEFT: badge, headline, subheadline ---------- */}
-          <div className="w-full min-w-0 lg:col-span-6">
+          <Reveal className="w-full min-w-0 lg:col-span-6">
             <div className="flex justify-center lg:justify-start">
               <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold uppercase leading-snug tracking-[0.06em] text-ink shadow-sm sm:text-xs">
                 <span className="relative flex h-2 w-2 shrink-0">
@@ -159,10 +160,10 @@ export function Hero({ onSubmit, loading = false, selectedVolume, onClearVolume,
             <div className="mt-3.5 flex justify-center lg:justify-start">
               <WhatsAppEmailBadge className="text-left" />
             </div>
-          </div>
+          </Reveal>
 
           {/* ---------- RIGHT: search bar, CTA, toggle, pills, micro-proof, results ---------- */}
-          <div className="w-full min-w-0 lg:col-span-6">
+          <Reveal delay={1} className="w-full min-w-0 lg:col-span-6">
             <form onSubmit={handleSubmit} id="cta" className="w-full min-w-0">
               {/* Selected sample volume when chosen from the slider */}
               {selectedVolume && (
@@ -348,7 +349,7 @@ export function Hero({ onSubmit, loading = false, selectedVolume, onClearVolume,
                 Typical 7-day sprint benchmarks — not a promise of sales.
               </p>
             </div>
-          </div>
+          </Reveal>
         </div>
       </div>
     </section>
