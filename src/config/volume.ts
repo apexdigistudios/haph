@@ -33,7 +33,7 @@ export const FREE_SAMPLE = {
   cta: "Request My Free Sample",
   note: "Takes about a minute · No payment details · No obligation",
   safety:
-    "Your free sample, booked calls, and progress updates go straight to your WhatsApp and email — no login or dashboard needed.",
+    "Your free sample, booked calls, and progress updates are planned for WhatsApp and email in a later phase — no login or dashboard needed.",
 };
 
 export const SLIDER_HEADER = "Preview sample volume";

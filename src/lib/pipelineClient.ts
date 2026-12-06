@@ -50,9 +50,13 @@ function pause(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-export async function performPipeline(request: PipelineRequest): Promise<PipelineResult> {
+export async function performPipeline(
+  request: PipelineRequest,
+  onProgress?: (result: PipelineResult) => void
+): Promise<PipelineResult> {
   try {
     const started = await postJson<PipelineResult>("/api/sample", request);
+    onProgress?.(started);
     if (started.status === "completed") return started;
     if (!started.taskId) {
       throw new Error("The sample service did not return a task ID.");
@@ -72,6 +76,7 @@ export async function performPipeline(request: PipelineRequest): Promise<Pipelin
         `/api/status/${encodeURIComponent(started.taskId)}`,
         context
       );
+      onProgress?.(result);
       if (result.status === "completed") return result;
     }
 

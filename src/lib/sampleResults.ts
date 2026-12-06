@@ -11,8 +11,8 @@ export interface SavedSampleResult {
   } | null;
 }
 
-export function saveSampleResult(result: SavedSampleResult): string {
-  const id = `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+export function saveSampleResult(result: SavedSampleResult, existingId?: string): string {
+  const id = existingId || `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   window.localStorage.setItem(`${SAMPLE_RESULT_PREFIX}${id}`, JSON.stringify(result));
   return id;
 }

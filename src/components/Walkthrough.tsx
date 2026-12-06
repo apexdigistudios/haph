@@ -84,7 +84,7 @@ function buildItems(niche: NicheId): MarqueeItem[] {
           <h3 className="t-h3 mt-2 min-w-0 font-semibold text-ink">Sort replies, book your calendar</h3>
           <p className={body}>
             When buyers reply with interest, we sort warm responses and send booked calls and
-            updates straight to your WhatsApp and email—ready for you to close.
+            updates planned for WhatsApp and email once delivery is enabled.
           </p>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-ink">

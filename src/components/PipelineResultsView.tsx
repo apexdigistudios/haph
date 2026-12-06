@@ -1,6 +1,8 @@
 import { Reveal } from "./Reveal";
 import Threads from "./Threads";
-import type { PipelineResult, SampleLead } from "../server/pipeline/types";
+import { MailIcon, WhatsAppIcon, WhatsAppEmailBadge } from "./icons/WhatsAppIcon";
+import { WorkflowProgress } from "./WorkflowProgress";
+import type { PipelineResult } from "../server/pipeline/types";
 
 interface PipelineResultsViewProps {
   result: PipelineResult;
@@ -15,43 +17,6 @@ function Metric({ label, value }: { label: string; value: number }) {
         {value.toLocaleString("en-US")}
       </p>
     </div>
-  );
-}
-
-function LeadCard({ lead }: { lead: SampleLead }) {
-  return (
-    <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-ink">{lead.companyName}</h2>
-          <p className="mt-1 text-[13px] leading-relaxed text-muted">
-            {lead.decisionMaker} · {lead.role}
-          </p>
-          <p className="mt-1 text-[12px] text-muted-2">{lead.location}</p>
-        </div>
-        <span className="shrink-0 rounded-full border border-slate-200 bg-canvas px-2.5 py-1 text-[11px] font-semibold text-muted">
-          {lead.channel === "whatsapp-ready" ? "WhatsApp-ready" : "Email-ready"}
-        </span>
-      </div>
-
-      {lead.website && (
-        <p className="mt-3 break-all text-[12px] font-medium text-muted-2">{lead.website}</p>
-      )}
-
-      <div className="mt-4 rounded-xl border border-slate-200 bg-canvas p-3.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">Why this match</p>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-ink">{lead.hookSignal}</p>
-      </div>
-
-      <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">Message preview</p>
-        <p className="mt-1.5 whitespace-pre-line text-[13px] leading-relaxed text-ink">{lead.draftPitch}</p>
-      </div>
-
-      <p className="mt-3 text-[12px] text-muted">
-        Contact preview: <span className="font-medium text-ink">{lead.contactHint}</span>
-      </p>
-    </article>
   );
 }
 
@@ -101,7 +66,15 @@ export function PipelineResultsView({ result, onBack }: PipelineResultsViewProps
 
         {result.status === "processing" && (
           <div className="mt-5 rounded-2xl border border-sky bg-sky-soft p-4 text-[13px] font-medium text-ink">
-            Your sample is still being prepared. This page will show the full results when they are ready.
+            Your sample is still being prepared. New matches and contact details will appear here as they are found.
+          </div>
+        )}
+        {result.status === "failed" && (
+          <div
+            className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[13px] font-medium text-amber-950"
+            role="alert"
+          >
+            {result.errorMessage || "The sample could not be completed. Any matches found so far are shown below."}
           </div>
         )}
 
@@ -111,36 +84,45 @@ export function PipelineResultsView({ result, onBack }: PipelineResultsViewProps
           <Metric label="Estimated meetings" value={result.estimatedMeetings} />
         </Reveal>
 
+        <div className="mt-5">
+          <WorkflowProgress
+            step={result.workflowStep ?? (result.status === "completed" ? 5 : 3)}
+            leads={result.leads}
+            matchCount={result.estimatedMatches}
+            showLeads
+          />
+        </div>
+
         <div className="mt-7 flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-lg font-semibold text-ink">Sample leads</h2>
-            <p className="t-small mt-1 text-muted">Private contact details stay hidden in this preview.</p>
+            <p className="t-small mt-1 text-muted">No outreach has been sent.</p>
           </div>
           <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[12px] font-medium text-muted">
             {result.leads.length} shown
           </span>
         </div>
 
-        {result.leads.length ? (
-          <div className="mt-3 grid w-full min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-            {result.leads.map((lead) => (
-              <Reveal key={lead.id} delay={1} className="min-w-0">
-                <LeadCard lead={lead} />
-              </Reveal>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-5 text-[13px] leading-relaxed text-muted">
-            No sample matches are ready yet. Your request is still in progress.
-          </div>
-        )}
-
         <Reveal delay={2} className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <h2 className="text-[15px] font-semibold text-ink">Delivery and messaging</h2>
           <p className="t-small mt-1.5 leading-relaxed text-muted">{result.deliveryNote}</p>
           <p className="t-small mt-2 leading-relaxed text-muted">
-            WhatsApp delivery is not connected yet. Full updates and booked calls can be sent there and by email once messaging is enabled; no full client dashboard is required.
+            Results and booked-call updates are designed to go straight to WhatsApp and email. Delivery automation is planned for a later phase; this preview does not send messages.
           </p>
+          <WhatsAppEmailBadge
+            label="WhatsApp and email delivery are coming in a later phase"
+            className="mt-3"
+          />
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] font-medium text-muted">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-ink">
+              <WhatsAppIcon className="h-3.5 w-3.5" />
+              WhatsApp
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-ink">
+              <MailIcon className="h-3.5 w-3.5" />
+              Email
+            </span>
+          </div>
         </Reveal>
       </div>
     </section>

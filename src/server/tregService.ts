@@ -23,10 +23,14 @@
 
 export interface TregLookupRequest {
   domain?: string;
+  businessDescription?: string;
+  targetAudience?: string;
+  location?: string;
+  /** Accepted for older callers. */
   description?: string;
-  niche?: string;
-  country?: string; // "Ghana" | "United States" | "United Kingdom"
   sender_name?: string;
+  niche?: string;
+  country?: string;
 }
 
 const UPSTREAM_TIMEOUT_MS = 12_000;
@@ -49,6 +53,8 @@ export interface TregMatchedTarget {
   industry: string;
   decision_maker: string;
   title: string;
+  phone_number?: string;
+  phone_type?: "decision-maker" | "business";
   fit_score: number;
   contact_channels: string[]; // e.g. ["Verified Work Email", "Direct Mobile / WhatsApp", "LinkedIn Profile"]
   treg_verified: boolean;
@@ -101,10 +107,11 @@ const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 function buildCacheKey(req: TregLookupRequest): string {
   const d = (req.domain || "").trim().toLowerCase();
-  const desc = (req.description || "").trim().toLowerCase();
+  const desc = (req.businessDescription || req.description || "").trim().toLowerCase();
+  const audience = (req.targetAudience || req.niche || "").trim().toLowerCase();
+  const location = (req.location || req.country || "").trim().toLowerCase();
   const n = (req.niche || "").trim().toLowerCase();
-  const c = (req.country || "").trim().toLowerCase();
-  return `treg:${d}:${n}:${c}:${desc.slice(0, 60)}`;
+  return `treg:${d}:${audience}:${location}:${n}:${desc.slice(0, 120)}`;
 }
 
 // ----------------------------------------------------------------------------
@@ -627,5 +634,357 @@ export async function executeTregLookup(
     data: responseData,
   });
 
+  return responseData;
+}
+
+const LIVE_TARGET_LIMIT = 3;
+const DEFAULT_TARGET_LOCATION = "Ghana, United States, United Kingdom";
+
+type TregRecord = Record<string, unknown>;
+
+interface TregEndpointResult {
+  body: TregRecord;
+  costMicro: number;
+}
+
+function tregRecord(value: unknown): TregRecord {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as TregRecord)
+    : {};
+}
+
+function tregText(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+}
+
+function tregOutput(body: TregRecord): TregRecord {
+  return tregRecord(body.output ?? body);
+}
+
+function tregPhone(...records: TregRecord[]): string | undefined {
+  const keys = [
+    "phone_number",
+    "phoneNumber",
+    "direct_phone",
+    "mobile_phone",
+    "business_phone",
+    "contact_phone",
+    "phone",
+    "telephone",
+  ];
+
+  for (const record of records) {
+    for (const key of keys) {
+      const value = record[key];
+      if (typeof value === "string" && /\d{5,}/.test(value)) return value.trim();
+      const nested = tregRecord(value);
+      const nestedValue = tregText(nested.number, nested.value, nested.phone_number);
+      if (/\d{5,}/.test(nestedValue)) return nestedValue;
+    }
+  }
+  return undefined;
+}
+
+function tregCountryCode(location: string): string | undefined {
+  const normalized = location.trim().toLowerCase();
+  if (/^(ghana|gh|accra,? ghana)$/.test(normalized)) return "GH";
+  if (/^(united kingdom|uk|gb|great britain)$/.test(normalized)) return "GB";
+  if (/^(united states|us|usa|united states of america)$/.test(normalized)) return "US";
+  return undefined;
+}
+
+async function callTregEndpoint(
+  endpointId: string,
+  token: string,
+  body: TregRecord
+): Promise<TregEndpointResult> {
+  const organization =
+    typeof process !== "undefined" ? process.env?.TREG_ORG?.trim() : undefined;
+  const headers: Record<string, string> = {
+    "X-Treg-Token": token,
+    "X-Treg-Route-Max-Cost": "0.05",
+    "Content-Type": "application/json",
+  };
+  if (organization) headers["X-Treg-Org"] = organization;
+
+  const response = await fetch(`https://treg.to/call/${endpointId}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+  });
+  const text = await response.text();
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    throw new Error(`The discovery endpoint ${endpointId} returned non-JSON data.`);
+  }
+  if (!response.ok) {
+    throw new Error(`The discovery endpoint ${endpointId} returned HTTP ${response.status}.`);
+  }
+  return {
+    body: tregRecord(payload),
+    costMicro: Number(response.headers.get("X-Treg-Cost-Micro")) || 0,
+  };
+}
+
+function firstTregPhone(output: TregRecord, raw: TregRecord): string | undefined {
+  const phone = output.phone ?? output.phone_number ?? output.number;
+  const normalized = tregRecord(phone);
+  return tregPhone(
+    output,
+    raw,
+    normalized,
+    tregRecord(output.contact),
+    tregRecord(output.phone_result)
+  );
+}
+
+function companyRow(value: unknown): TregRecord {
+  const row = tregRecord(value);
+  return Object.keys(tregRecord(row.company)).length
+    ? tregRecord(row.company)
+    : row;
+}
+
+function personRow(value: unknown): TregRecord {
+  const row = tregRecord(value);
+  return Object.keys(tregRecord(row.person)).length
+    ? { ...row, ...tregRecord(row.person) }
+    : row;
+}
+
+async function findTregDecisionMaker(
+  company: TregRecord,
+  token: string,
+  location: string,
+  companyName: string,
+  onCost: (costMicro: number) => void
+): Promise<TregRecord> {
+  const domain = cleanDomain(
+    tregText(company.domain, company.website_domain, company.company_domain)
+  );
+  const query = `Founder, owner, headmaster, director, or manager at ${companyName}`;
+  const peopleResult = await callTregEndpoint("treg.people.search", token, {
+    ...(domain ? { company_domain: domain } : {}),
+    q: query,
+    ...(location ? { location } : {}),
+    limit: 3,
+  });
+  onCost(peopleResult.costMicro);
+  const people = tregOutput(peopleResult.body).people;
+  const first = Array.isArray(people) ? people[0] : undefined;
+  const person = personRow(first);
+  if (Object.keys(person).length === 0) return {};
+
+  const name = tregText(
+    person.full_name,
+    person.name,
+    [person.first_name, person.last_name].filter(Boolean).join(" ")
+  );
+  const existingPhone = tregPhone(person, tregRecord(person.contact));
+  if (existingPhone || !domain || !name) return person;
+
+  try {
+    const phoneResult = await callTregEndpoint("treg.people.phone.find", token, {
+      domain,
+      full_name: name,
+    });
+    onCost(phoneResult.costMicro);
+    const phoneOutput = tregOutput(phoneResult.body);
+    const phoneNumber = firstTregPhone(phoneOutput, phoneResult.body);
+    return phoneNumber ? { ...person, phone_number: phoneNumber } : person;
+  } catch (error) {
+    console.warn("Decision-maker phone enrichment was unavailable.", error);
+    return person;
+  }
+}
+
+function estimateLiveReplies(matches: number): number {
+  return Math.round(matches * 0.27);
+}
+
+export async function executeTregDiscovery(
+  req: TregLookupRequest,
+  accessToken: string
+): Promise<TregLookupResponse> {
+  const token = accessToken.trim();
+  if (!token) throw new Error("Server-side Treg authentication is not configured.");
+
+  const cacheKey = buildCacheKey(req);
+  const cached = cacheStore.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+    return { ...cached.data, cache_hit: true };
+  }
+
+  const businessDescription = req.businessDescription?.trim() || req.description?.trim() || "";
+  const targetAudience = req.targetAudience?.trim() || req.niche?.trim() || "";
+  const location = req.location?.trim() || req.country?.trim() || DEFAULT_TARGET_LOCATION;
+  const nicheKey = (req.niche || "").toLowerCase();
+  const profile =
+    NICHE_PROFILES[nicheKey] ||
+    (nicheKey.includes("agency")
+      ? NICHE_PROFILES.agencies
+      : nicheKey.includes("it") || nicheKey.includes("software") || nicheKey.includes("saas")
+        ? NICHE_PROFILES.it
+        : nicheKey.includes("recruit") || nicheKey.includes("staff")
+          ? NICHE_PROFILES.recruitment
+          : nicheKey.includes("real") || nicheKey.includes("estate") || nicheKey.includes("logistics")
+            ? NICHE_PROFILES.realestate
+            : NICHE_PROFILES.wholesale);
+
+  let creditsUsed = 0;
+  let companyEnrichment: TregRecord = {};
+  const domain = req.domain ? cleanDomain(req.domain) : "";
+
+  if (domain) {
+    try {
+      const enriched = await callTregEndpoint("treg.companies.enrich", token, { domain });
+      creditsUsed += enriched.costMicro;
+      const output = tregOutput(enriched.body);
+      companyEnrichment = tregRecord(output.company ?? output.enrichment ?? output);
+    } catch (error) {
+      console.warn("Website enrichment was unavailable; continuing with the supplied details.", error);
+    }
+  }
+
+  const enrichedDescription = tregText(
+    companyEnrichment.description,
+    companyEnrichment.summary,
+    companyEnrichment.industry
+  );
+  const searchQuery = [
+    businessDescription || enrichedDescription || (domain ? `Business at ${domain}` : ""),
+    targetAudience,
+    location,
+  ]
+    .filter(Boolean)
+    .join(". ");
+  if (!searchQuery) throw new Error("A business offer or target audience is required.");
+
+  const companyResult = await callTregEndpoint("treg.companies.search", token, {
+    q: searchQuery,
+    ...(tregCountryCode(location) ? { country: tregCountryCode(location) } : {}),
+    limit: LIVE_TARGET_LIMIT,
+  });
+  creditsUsed += companyResult.costMicro;
+  const companyOutput = tregOutput(companyResult.body);
+  const companies = Array.isArray(companyOutput.companies)
+    ? companyOutput.companies.slice(0, LIVE_TARGET_LIMIT).map(companyRow)
+    : [];
+
+  const targets = await Promise.all(
+    companies.map(async (company, index): Promise<TregMatchedTarget> => {
+      const companyName =
+        tregText(company.name, company.company_name, company.domain) || "Matched business";
+      const companyDomain = cleanDomain(
+        tregText(company.domain, company.website_domain, company.company_domain)
+      );
+      const businessPhone = tregPhone(company, tregRecord(company.contact));
+      let person: TregRecord = {};
+      try {
+        person = await findTregDecisionMaker(
+          company,
+          token,
+          location,
+          companyName,
+          (costMicro) => {
+            creditsUsed += costMicro;
+          }
+        );
+      } catch (error) {
+        console.warn("Decision-maker discovery was unavailable for a matched business.", error);
+      }
+
+      const decisionMaker = tregText(
+        person.full_name,
+        person.name,
+        [person.first_name, person.last_name].filter(Boolean).join(" ")
+      );
+      const decisionMakerPhone = tregPhone(person, tregRecord(person.contact));
+      const phoneNumber = decisionMakerPhone || businessPhone;
+      const country = tregText(company.country, company.location, location);
+      const industry = tregText(company.industry, company.category, targetAudience, profile.industry);
+      const phoneType = decisionMakerPhone ? "decision-maker" : businessPhone ? "business" : undefined;
+      const contactChannels = phoneNumber ? ["Phone number"] : [];
+
+      return {
+        id: `treg_live_${index + 1}`,
+        company_name: companyName,
+        domain: companyDomain,
+        country,
+        industry,
+        decision_maker: decisionMaker || "Decision maker not identified",
+        title: tregText(person.title, person.job_title, person.role) || "Business decision maker",
+        phone_number: phoneNumber,
+        phone_type: phoneType,
+        fit_score: Number(company.fit_score) || 0,
+        contact_channels: contactChannels,
+        treg_verified: false,
+        why_they_buy:
+          tregText(company.description, company.summary) ||
+          `Matches the target buyer profile in ${location}.`,
+      };
+    })
+  );
+
+  const primaryTarget = targets[0];
+  const businessName =
+    tregText(companyEnrichment.name, companyEnrichment.company_name) ||
+    (domain ? brandFromDomain(domain) : "Your Business");
+  const offer = businessDescription || enrichedDescription || "your offer";
+  const outreachBody = primaryTarget
+    ? `Hi ${primaryTarget.decision_maker.split(/\s+/)[0]}, I noticed ${primaryTarget.company_name} ${primaryTarget.why_they_buy.toLowerCase()} We help businesses like yours with ${offer}. Would you be open to a short chat?`
+    : `We help ${targetAudience || "businesses in your target market"} with ${offer}. No matching businesses were returned for ${location}.`;
+  const matchCount = Number(companyOutput.count);
+  const matches = Number.isFinite(matchCount) && matchCount >= 0 ? matchCount : companies.length;
+  const replies = estimateLiveReplies(matches);
+
+  const responseData: TregLookupResponse = {
+    ok: true,
+    mock_mode: false,
+    source_endpoint: "https://treg.to/call/treg.companies.search",
+    cache_hit: false,
+    credits_used_micro: creditsUsed,
+    company_enrichment: {
+      domain: domain || "",
+      name: businessName,
+      industry:
+        tregText(companyEnrichment.industry, targetAudience, profile.industry) || "Target market",
+      country: location,
+      description: businessDescription || enrichedDescription || profile.description,
+      employee_range: tregText(companyEnrichment.employee_range, companyEnrichment.size),
+      confidence: Number(companyEnrichment.confidence) || 0,
+    },
+    matched_targets: targets,
+    outreach_preview: {
+      subject: primaryTarget
+        ? `A quick idea for ${primaryTarget.company_name}`
+        : "A quick introduction",
+      body: `${outreachBody}\n\n— ${businessName}`,
+      tailored_angle: `Connect ${businessName}'s offer to the needs of ${targetAudience || "the target business"}.`,
+      follow_up_snippet:
+        "A short, polite follow-up can be prepared after you review this sample.",
+    },
+    funnel_breakdown: {
+      leads_found: matches,
+      leads_label: "Matching businesses found",
+      replies_rate: "27%",
+      replies_count: replies,
+      replies_label: "Estimated replies",
+      booked_meetings: Math.round(replies * 0.3),
+      meetings_label: "Estimated booked calls",
+      paying_customers: "Estimate only",
+      customers_label: "Potential customers",
+      funnel_clarity_note:
+        "Estimates are directional only. No emails or WhatsApp messages have been sent.",
+    },
+  };
+
+  cacheStore.set(cacheKey, { timestamp: Date.now(), data: responseData });
   return responseData;
 }

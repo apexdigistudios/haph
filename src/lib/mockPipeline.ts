@@ -41,14 +41,22 @@ const DEMO_LEADS: SampleLead[] = [
 
 export function createMockPipelineResult(request: PipelineRequest): PipelineResult {
   const businessSummary =
+    request.businessDescription?.trim() ||
     request.description?.trim() ||
     (request.domain ? `A business at ${request.domain.trim()}.` : "A business seeking new customers.");
-  const targetDescription = request.niche?.trim() || "businesses that fit your offer";
-  const location = request.country?.trim() || "Ghana, the United States, and the United Kingdom";
+  const targetDescription =
+    request.targetAudience?.trim() ||
+    request.niche?.trim() ||
+    "businesses that fit your offer";
+  const location =
+    request.location?.trim() ||
+    request.country?.trim() ||
+    "Ghana, United States, and United Kingdom";
 
   return {
     engineUsed: "mock",
     status: "completed",
+    workflowStep: 5,
     businessSummary,
     icpSummary: `${targetDescription} in ${location}.`,
     estimatedMatches: 120,

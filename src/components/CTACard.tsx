@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { cleanDomain, isValidDomain } from "../lib/businessAnswers";
 import { CloudWisps } from "./Clouds";
 import { Reveal } from "./Reveal";
-import type { HeroSubmission } from "./Hero";
+import { DEFAULT_TARGET_LOCATION, type HeroSubmission } from "./Hero";
 import { WhatsAppEmailBadge } from "./icons/WhatsAppIcon";
 import { cn } from "../utils/cn";
 
@@ -14,6 +14,8 @@ interface CTACardProps {
 export function CTACard({ onSubmit, loading = false }: CTACardProps) {
   const [mode, setMode] = useState<"website" | "description">("website");
   const [value, setValue] = useState("");
+  const [targetAudience, setTargetAudience] = useState("");
+  const [location, setLocation] = useState(DEFAULT_TARGET_LOCATION);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -32,7 +34,12 @@ export function CTACard({ onSubmit, loading = false }: CTACardProps) {
         inputRef.current?.focus();
         return;
       }
-      onSubmit({ mode: "website", value: cleanDomain(raw) });
+      onSubmit({
+        mode: "website",
+        value: cleanDomain(raw),
+        targetAudience: targetAudience.trim() || undefined,
+        location: location.trim() || undefined,
+      });
       return;
     }
 
@@ -41,7 +48,17 @@ export function CTACard({ onSubmit, loading = false }: CTACardProps) {
       inputRef.current?.focus();
       return;
     }
-    onSubmit({ mode: "description", value: raw });
+    if (targetAudience.trim().length < 4) {
+      setError("Tell us who you want to reach, such as school owners or clinic managers.");
+      return;
+    }
+    onSubmit({
+      mode: "description",
+      value: raw,
+      businessDescription: raw,
+      targetAudience: targetAudience.trim(),
+      location: location.trim() || undefined,
+    });
   }
 
   return (
@@ -66,7 +83,7 @@ export function CTACard({ onSubmit, loading = false }: CTACardProps) {
 
           <div className="mt-3.5 flex justify-center">
             <WhatsAppEmailBadge
-              label="WhatsApp and email delivery can be enabled after setup"
+              label="WhatsApp and email delivery are coming in a later phase"
               className="text-left"
             />
           </div>
@@ -142,6 +159,38 @@ export function CTACard({ onSubmit, loading = false }: CTACardProps) {
                   )}
                 </span>
               </button>
+            </div>
+
+            <div className="mt-3 grid w-full min-w-0 grid-cols-1 gap-2 text-left sm:grid-cols-2">
+              <label className="min-w-0">
+                <span className="mb-1 block text-[11px] font-semibold text-ink-soft">
+                  Who do you want to reach?{mode === "website" ? " (optional)" : ""}
+                </span>
+                <input
+                  type="text"
+                  value={targetAudience}
+                  onChange={(e) => {
+                    setTargetAudience(e.target.value);
+                    setError(null);
+                  }}
+                  placeholder="e.g. school owners and head teachers"
+                  aria-label="Who do you want to reach?"
+                  className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-ink placeholder:text-faint focus:border-sky-strong focus:outline-none"
+                />
+              </label>
+              <label className="min-w-0">
+                <span className="mb-1 block text-[11px] font-semibold text-ink-soft">
+                  Target location (optional)
+                </span>
+                <input
+                  type="text"
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder={DEFAULT_TARGET_LOCATION}
+                  aria-label="Target location"
+                  className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-ink placeholder:text-faint focus:border-sky-strong focus:outline-none"
+                />
+              </label>
             </div>
 
             {error && (

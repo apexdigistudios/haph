@@ -218,7 +218,7 @@ export function SamplePreviewView({ slug, onBack, result }: SamplePreviewViewPro
           <div className="rounded-2xl border border-solid bg-gradient-to-b from-sky-soft via-white to-white p-4 shadow-sm sm:p-5">
             <h2 className="text-[15px] font-semibold tracking-tight text-ink">How you get the full results</h2>
             <p className="t-small mt-1.5 leading-relaxed text-muted">
-              WhatsApp and email delivery can be connected after setup. This sample preview stays available from its link — no full
+              WhatsApp and email delivery are planned for a later phase. This sample preview stays available from its link — no full
               dashboard, no login and no data export needed.
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">

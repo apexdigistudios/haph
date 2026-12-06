@@ -65,7 +65,7 @@ const DELIVERABLES: Deliverable[] = [
   {
     title: "WhatsApp & Email Results Handoff",
     phase: "Planned",
-    body: "WhatsApp and email delivery can be connected after the sample pipeline is ready. No messages are sent by this preview.",
+    body: "WhatsApp and email delivery are planned for a later phase. No messages are sent by this preview.",
     icon: (
       <>
         <path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.6A8.4 8.4 0 1 1 21 11.5z" />

@@ -7,6 +7,8 @@ export interface SampleLead {
   location: string;
   decisionMaker: string;
   role: string;
+  phoneNumber?: string;
+  phoneType?: "decision-maker" | "business";
   contactHint: string;
   hookSignal: string;
   draftPitch: string;
@@ -15,8 +17,10 @@ export interface SampleLead {
 
 export interface PipelineResult {
   engineUsed: PipelineEngine;
-  status: "processing" | "completed";
+  status: "processing" | "completed" | "failed";
+  workflowStep?: number;
   taskId?: string;
+  errorMessage?: string;
   businessSummary: string;
   icpSummary: string;
   estimatedMatches: number;
@@ -28,6 +32,10 @@ export interface PipelineResult {
 
 export interface PipelineRequest {
   domain?: string;
+  businessDescription?: string;
+  targetAudience?: string;
+  location?: string;
+  /** Accepted for older clients. */
   description?: string;
   niche?: string;
   country?: string;

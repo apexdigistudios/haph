@@ -1,6 +1,11 @@
 import { useRef, useState, type FormEvent } from "react";
 import { BRAND_CONFIG } from "../config/brand";
-import { ANSWER_EXAMPLES, cleanDomain, isValidDomain } from "../lib/businessAnswers";
+import {
+  ANSWER_EXAMPLES,
+  REGION_LABEL,
+  cleanDomain,
+  isValidDomain,
+} from "../lib/businessAnswers";
 import Threads from "./Threads";
 import { WhatsAppEmailBadge, WhatsAppIcon, MailIcon } from "./icons/WhatsAppIcon";
 import type { SelectedVolume } from "./FreeSample";
@@ -10,8 +15,13 @@ import { Reveal } from "./Reveal";
 export interface HeroSubmission {
   mode: "website" | "description";
   value: string;
+  businessDescription?: string;
+  targetAudience?: string;
+  location?: string;
   niche?: string;
 }
+
+export const DEFAULT_TARGET_LOCATION = "Ghana, United States, United Kingdom";
 
 interface HeroProps {
   onSubmit: (submission: HeroSubmission) => void;
@@ -33,6 +43,8 @@ export function Hero({ onSubmit, loading = false, selectedVolume, onClearVolume,
   const [mode, setMode] = useState<"website" | "description">("website");
   const [website, setWebsite] = useState("");
   const [description, setDescription] = useState("");
+  const [targetAudience, setTargetAudience] = useState("");
+  const [location, setLocation] = useState(DEFAULT_TARGET_LOCATION);
   const [error, setError] = useState<string | null>(null);
   const [activeExample, setActiveExample] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -66,7 +78,13 @@ export function Hero({ onSubmit, loading = false, selectedVolume, onClearVolume,
         inputRef.current?.focus();
         return;
       }
-      onSubmit({ mode: "website", value: cleanDomain(raw), niche: activeExample || undefined });
+      onSubmit({
+        mode: "website",
+        value: cleanDomain(raw),
+        targetAudience: targetAudience.trim() || undefined,
+        location: location.trim() || undefined,
+        niche: activeExample || undefined,
+      });
       return;
     }
 
@@ -75,7 +93,18 @@ export function Hero({ onSubmit, loading = false, selectedVolume, onClearVolume,
       inputRef.current?.focus();
       return;
     }
-    onSubmit({ mode: "description", value: raw, niche: activeExample || undefined });
+    if (targetAudience.trim().length < 4) {
+      setError("Tell us who you want to reach, such as school owners or clinic managers.");
+      return;
+    }
+    onSubmit({
+      mode: "description",
+      value: raw,
+      businessDescription: raw,
+      targetAudience: targetAudience.trim(),
+      location: location.trim() || undefined,
+      niche: activeExample || undefined,
+    });
   }
 
   function applyExample(id: string) {
@@ -88,6 +117,8 @@ export function Hero({ onSubmit, loading = false, selectedVolume, onClearVolume,
     } else {
       setDescription(example.answers.whatYouSell);
     }
+    setTargetAudience(example.answers.idealBuyer);
+    setLocation(example.answers.regions.map((region) => REGION_LABEL[region]).join(", "));
     window.setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 40);
   }
 
@@ -152,13 +183,16 @@ export function Hero({ onSubmit, loading = false, selectedVolume, onClearVolume,
 
             <p className="t-body mx-auto mt-3 min-w-0 max-w-xl text-center font-medium text-ink-soft sm:mt-4 lg:mx-0 lg:text-left">
               Skip hiring sales reps and buying messy tools. Real people + smart AI find
-              ready-to-buy customers, message them personally, and send your results and booked
-              calls straight to your WhatsApp and email.
+              ready-to-buy customers and prepare tailored outreach. Results and booked-call
+              updates are planned for WhatsApp and email once delivery is enabled.
             </p>
 
             {/* WhatsApp + email delivery badge */}
             <div className="mt-3.5 flex justify-center lg:justify-start">
-              <WhatsAppEmailBadge className="text-left" />
+              <WhatsAppEmailBadge
+                label="WhatsApp and email delivery are coming in a later phase"
+                className="text-left"
+              />
             </div>
           </Reveal>
 
@@ -276,6 +310,38 @@ export function Hero({ onSubmit, loading = false, selectedVolume, onClearVolume,
                 </p>
               )}
 
+              <div className="mt-3 grid w-full min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="min-w-0">
+                  <span className="mb-1 block text-[11px] font-semibold text-ink-soft">
+                    Who do you want to reach?{mode === "website" ? " (optional)" : ""}
+                  </span>
+                  <input
+                    type="text"
+                    value={targetAudience}
+                    onChange={(e) => {
+                      setTargetAudience(e.target.value);
+                      setError(null);
+                    }}
+                    placeholder="e.g. school owners and head teachers"
+                    aria-label="Who do you want to reach?"
+                    className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-ink placeholder:text-faint focus:border-sky-strong focus:outline-none"
+                  />
+                </label>
+                <label className="min-w-0">
+                  <span className="mb-1 block text-[11px] font-semibold text-ink-soft">
+                    Target location (optional)
+                  </span>
+                  <input
+                    type="text"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="Ghana, United States, United Kingdom"
+                    aria-label="Target location"
+                    className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-ink placeholder:text-faint focus:border-sky-strong focus:outline-none"
+                  />
+                </label>
+              </div>
+
               {/* Toggle directly underneath */}
               <div className="mt-3 flex justify-center px-1 sm:mt-3.5 lg:justify-start">
                 <button
@@ -328,7 +394,7 @@ export function Hero({ onSubmit, loading = false, selectedVolume, onClearVolume,
                 <MailIcon className="h-3.5 w-3.5" />
                 Email
               </span>
-              <span className="text-[12px] font-medium text-muted">Delivery straight to you</span>
+              <span className="text-[12px] font-medium text-muted">Delivery automation coming later</span>
             </div>
 
             {/* Hero 3-day & 7-day results strip */}
