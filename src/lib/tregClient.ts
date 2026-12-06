@@ -1,50 +1,10 @@
-import {
-  executeTregLookup,
-  type TregLookupRequest,
-  type TregLookupResponse,
-} from "../server/tregService";
-
 export type {
-  TregLookupRequest,
   TregLookupResponse,
   TregMatchedTarget,
   EnrichedCompany,
   OutreachPreview,
   FunnelBreakdown,
 } from "../server/tregService";
-
-/**
- * Client-side Treg Lookup invoker
- *
- * Tries `POST /api/treg-lookup`. If running on a static singlefile server where
- * backend endpoints are not mounted, gracefully executes the Treg service
- * directly with complete contract fidelity and spending guardrails.
- */
-export async function performTregLookup(
-  req: TregLookupRequest
-): Promise<TregLookupResponse> {
-  try {
-    const res = await fetch("/api/treg-lookup", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(req),
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.ok) {
-        return data as TregLookupResponse;
-      }
-    }
-  } catch (_e) {
-    // Falls back gracefully to the built-in Treg handler
-  }
-
-  // Fallback for static builds & offline preview
-  return executeTregLookup(req);
-}
 
 // ----------------------------------------------------------------------------
 // Self-Contained In-Page Inquiry Storage (Zero Dashboard / Login Needed)

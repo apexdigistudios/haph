@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRoute } from "./lib/route";
 import { getSampleResult, saveSampleResult } from "./lib/sampleResults";
+import { performPipeline } from "./lib/pipelineClient";
 import { Navbar } from "./components/Navbar";
 import { Hero, type HeroSubmission } from "./components/Hero";
 import { StatsBar } from "./components/StatsBar";
@@ -20,7 +21,6 @@ import { DotPattern } from "./components/ui/dot-pattern";
 import { SamplePreviewView } from "./components/SamplePreviewView";
 import { LegalPage } from "./components/LegalPage";
 import { TERMS_INTRO, TERMS_SECTIONS, TERMS_NOTE, PRIVACY_INTRO, PRIVACY_SECTIONS, PRIVACY_NOTE } from "./config/legal";
-import { performTregLookup } from "./lib/tregClient";
 
 export default function App() {
   const [loading, setLoading] = useState(false);
@@ -43,11 +43,11 @@ export default function App() {
     setLookupError(null);
 
     try {
-      const result = await performTregLookup({
+      const result = await performPipeline({
         domain: submission.mode === "website" ? submission.value : undefined,
         description: submission.mode === "description" ? submission.value : undefined,
         niche: submission.niche,
-        sender_name: undefined,
+        country: "Ghana, United States, United Kingdom",
       });
       const sampleId = saveSampleResult({ data: result, selectedVolume });
       window.location.hash = `#/sample/${encodeURIComponent(sampleId)}`;

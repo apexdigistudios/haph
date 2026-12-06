@@ -1,9 +1,9 @@
-import type { TregLookupResponse } from "./tregClient";
+import type { PipelineResult } from "../server/pipeline/types";
 
-const SAMPLE_RESULT_PREFIX = "hafnyx_sample_result_";
+const SAMPLE_RESULT_PREFIX = "hafnyx_pipeline_sample_";
 
 export interface SavedSampleResult {
-  data: TregLookupResponse;
+  data: PipelineResult;
   selectedVolume?: {
     buyers: number;
     replies: number;

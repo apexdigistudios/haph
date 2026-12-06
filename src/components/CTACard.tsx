@@ -66,7 +66,7 @@ export function CTACard({ onSubmit, loading = false }: CTACardProps) {
 
           <div className="mt-3.5 flex justify-center">
             <WhatsAppEmailBadge
-              label="New booked calls & sample results sent straight to your WhatsApp & Email"
+              label="WhatsApp and email delivery can be enabled after setup"
               className="text-left"
             />
           </div>

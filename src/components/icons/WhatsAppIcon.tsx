@@ -77,11 +77,10 @@ export function CalendarIcon({ className }: { className?: string }) {
 }
 
 /**
- * "Results & booked calls sent straight to your WhatsApp & Email" pill.
- * Used under the hero search bar and in the closing CTA.
+ * Delivery channels shown with the sample preview.
  */
 export function WhatsAppEmailBadge({
-  label = "Results & booked calls sent straight to your WhatsApp & Email",
+  label = "WhatsApp and email delivery can be enabled after setup",
   className,
 }: {
   label?: string;

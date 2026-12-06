@@ -4,8 +4,8 @@ import { FREE_SAMPLE, computeVolumeMetrics } from "../config/volume";
 import { DotPattern } from "./ui/dot-pattern";
 import { Reveal } from "./Reveal";
 import { WhatsAppIcon, MailIcon, WhatsAppEmailBadge } from "./icons/WhatsAppIcon";
-import { TregPreviewSection } from "./TregPreviewSection";
 import type { SavedSampleResult } from "../lib/sampleResults";
+import { PipelineResultsView } from "./PipelineResultsView";
 
 const FALLBACK_NICHE: NicheId = "wholesale";
 
@@ -46,38 +46,7 @@ export function SamplePreviewView({ slug, onBack, result }: SamplePreviewViewPro
   const metrics = computeVolumeMetrics(buyers);
 
   if (result) {
-    const company = result.data.company_enrichment;
-    return (
-      <section className="relative w-full min-w-0 bg-white px-4 pb-10 pt-24 sm:px-6 sm:pb-14 sm:pt-28 md:px-8">
-        <div className="mx-auto w-full min-w-0 max-w-6xl">
-          <button
-            type="button"
-            onClick={onBack}
-            className="mb-5 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-medium text-muted transition-colors hover:text-ink"
-          >
-            <svg className="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M13 8H3m3-3-3 3 3 3" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Back to home
-          </button>
-          <p className="t-micro font-semibold uppercase tracking-[0.16em] text-muted-2">
-            {FREE_SAMPLE.eyebrow} · full sample results
-          </p>
-          <h1 className="t-h2 mt-2 font-semibold text-ink">
-            Sample results for {company.name}
-          </h1>
-          <p className="t-body mt-2.5 max-w-2xl leading-relaxed text-muted">
-            Full updates and booked calls are also sent to WhatsApp and email, without requiring a full client dashboard.
-          </p>
-        </div>
-        <TregPreviewSection
-          data={result.data}
-          loading={false}
-          onReset={onBack}
-          selectedVolume={result.selectedVolume}
-        />
-      </section>
-    );
+    return <PipelineResultsView result={result.data} onBack={onBack} />;
   }
 
   const businessName = example.businessName;
@@ -135,7 +104,7 @@ export function SamplePreviewView({ slug, onBack, result }: SamplePreviewViewPro
           <p className="t-body mt-2.5 max-w-2xl leading-relaxed text-muted">{businessSummary}</p>
           <div className="mt-3">
             <WhatsAppEmailBadge
-              label="New booked calls & sample results sent straight to your WhatsApp & Email"
+                label="Sample updates can be delivered through WhatsApp & email"
               className="text-left"
             />
           </div>
@@ -249,8 +218,7 @@ export function SamplePreviewView({ slug, onBack, result }: SamplePreviewViewPro
           <div className="rounded-2xl border border-solid bg-gradient-to-b from-sky-soft via-white to-white p-4 shadow-sm sm:p-5">
             <h2 className="text-[15px] font-semibold tracking-tight text-ink">How you get the full results</h2>
             <p className="t-small mt-1.5 leading-relaxed text-muted">
-              Full sample breakdowns and new booked calls arrive directly on <strong className="font-semibold text-ink">WhatsApp and
-              email</strong>, with a one-tap link back here so you can view this summary anytime — no full
+              WhatsApp and email delivery can be connected after setup. This sample preview stays available from its link — no full
               dashboard, no login and no data export needed.
             </p>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -266,9 +234,9 @@ export function SamplePreviewView({ slug, onBack, result }: SamplePreviewViewPro
             </div>
             <ul className="mt-3 space-y-2 text-[13px] leading-snug text-ink">
               {[
-                "Your sample summary and buyer matches go to your WhatsApp and email.",
-                "The same message includes a one-tap link back to this read-only summary.",
-                "New warm replies and booked calls are sent the same way as they happen.",
+                "Your sample summary is available on this page.",
+                "Share this read-only summary with its one-tap link.",
+                "WhatsApp and email delivery are not connected in this preview.",
               ].map((line) => (
                 <li key={line} className="flex items-start gap-2">
                   <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-solid text-white">

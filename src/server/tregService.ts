@@ -12,8 +12,10 @@
  *   - Uses `X-Treg-Token: <token>` (never `Authorization: Bearer` for REST `/call/` routes).
  *   - Uses `X-Treg-Route-Max-Cost: 0.05` to enforce per-call spending ceilings.
  *
+ * The server pipeline chooses this engine only when OUTREACH_ENGINE=treg and
+ * TREG_TOKEN is present. Tokens are never read from Vite-prefixed variables.
+ *
  * Guardrails:
- *   - MOCK_MODE: Defaults to "true" when process.env.MOCK_MODE !== "false" or when TREG_TOKEN is missing.
  *   - Cache: In-memory cache (1-hour TTL) keyed by query to prevent repeat billing on identical queries.
  *   - Max Results: Capped at 5 verified prospects per request to preserve credits.
  *   - HTTP 402: Handles insufficient credit balances gracefully without throwing fatal errors.
@@ -455,17 +457,12 @@ export async function executeTregLookup(
                 : "wholesale"
     ];
 
-  // 3. Check environment flags for live Treg vs mock mode
+  // 3. Treg credentials are read only by this server module.
   const tregToken =
     typeof process !== "undefined"
-      ? process.env?.TREG_TOKEN || process.env?.VITE_TREG_TOKEN
+      ? process.env?.TREG_TOKEN
       : undefined;
-  const mockModeExplicit =
-    typeof process !== "undefined"
-      ? (process.env?.MOCK_MODE ?? "true").toLowerCase() === "true"
-      : true;
-
-  const isMockMode = mockModeExplicit || !tregToken;
+  const isMockMode = !tregToken;
 
   let enrichedCompany: EnrichedCompany = {
     domain: clean,
@@ -486,12 +483,12 @@ export async function executeTregLookup(
   let sourceEndpoint = "treg.mock.unified_catalog";
   let warningMessage: string | undefined = undefined;
 
-  // 4. Live Treg REST /call/ execution if token provided and mock mode disabled
+  // 4. Live Treg REST /call/ execution when the server has a token
   if (!isMockMode && tregToken) {
-    try {
-      sourceEndpoint = "https://treg.to/call/treg.companies.search";
+    sourceEndpoint = "https://treg.to/call/treg.companies.search";
 
-      // Call treg.companies.enrich
+    // Call treg.companies.enrich
+    if (req.domain) {
       const enrichRes = await fetch("https://treg.to/call/treg.companies.enrich", {
         method: "POST",
         headers: {
@@ -503,7 +500,7 @@ export async function executeTregLookup(
       });
 
       if (enrichRes.status === 402) {
-        warningMessage = "Treg balance low (HTTP 402). Switched gracefully to verified benchmark profile.";
+        warningMessage = "Treg balance low (HTTP 402). Showing the sample benchmark profile.";
       } else if (enrichRes.ok) {
         const enrichJson = await enrichRes.json();
         if (enrichJson?.name) {
@@ -516,44 +513,48 @@ export async function executeTregLookup(
           enrichedCompany.description = enrichJson.description.slice(0, 180);
         }
         creditsUsed += 1;
+      } else {
+        throw new Error(`Treg enrichment request failed with HTTP ${enrichRes.status}.`);
       }
+    }
 
-      // Call treg.companies.search for matching target accounts
-      const searchRes = await fetch("https://treg.to/call/treg.companies.search", {
-        method: "POST",
-        headers: {
-          "X-Treg-Token": tregToken,
-          "X-Treg-Route-Max-Cost": "0.05",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          q: profile.industry,
-          countries: ["GH", "GB", "US"],
-          limit: 3,
-        }),
-      });
+    // Call treg.companies.search for matching target accounts
+    const searchRes = await fetch("https://treg.to/call/treg.companies.search", {
+      method: "POST",
+      headers: {
+        "X-Treg-Token": tregToken,
+        "X-Treg-Route-Max-Cost": "0.05",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        q: profile.industry,
+        countries: ["GH", "GB", "US"],
+        limit: 3,
+      }),
+    });
 
-      if (searchRes.ok) {
-        const searchJson = await searchRes.json();
-        if (Array.isArray(searchJson?.items) && searchJson.items.length > 0) {
-          matchedTargets = searchJson.items.slice(0, 3).map((item: any, i: number) => ({
-            id: `treg_live_${i + 1}`,
-            company_name: item.name || profile.targets[i]?.company_name || "Enterprise Account",
-            domain: item.domain || profile.targets[i]?.domain || "company.com",
-            country: item.country || profile.targets[i]?.country || "United States",
-            industry: item.industry || profile.targets[i]?.industry || profile.industry,
-            decision_maker: profile.targets[i]?.decision_maker || "Managing Director",
-            title: profile.targets[i]?.title || "Head of Procurement",
-            fit_score: 95 - i * 3,
-            contact_channels: ["Verified Work Email", "LinkedIn InMail"],
-            treg_verified: true,
-            why_they_buy: `High intent signal detected in ${item.country || "target market"} for ${profile.industry}.`,
-          }));
-          creditsUsed += 1;
-        }
+    if (searchRes.status === 402) {
+      warningMessage = "Treg balance low (HTTP 402). Showing the sample benchmark profile.";
+    } else if (searchRes.ok) {
+      const searchJson = await searchRes.json();
+      if (Array.isArray(searchJson?.items) && searchJson.items.length > 0) {
+        matchedTargets = searchJson.items.slice(0, 3).map((item: any, i: number) => ({
+          id: `treg_live_${i + 1}`,
+          company_name: item.name || profile.targets[i]?.company_name || "Enterprise Account",
+          domain: item.domain || profile.targets[i]?.domain || "company.com",
+          country: item.country || profile.targets[i]?.country || "United States",
+          industry: item.industry || profile.targets[i]?.industry || profile.industry,
+          decision_maker: profile.targets[i]?.decision_maker || "Managing Director",
+          title: profile.targets[i]?.title || "Head of Procurement",
+          fit_score: 95 - i * 3,
+          contact_channels: ["Verified Work Email", "LinkedIn InMail"],
+          treg_verified: true,
+          why_they_buy: `High intent signal detected in ${item.country || "target market"} for ${profile.industry}.`,
+        }));
+        creditsUsed += 1;
       }
-    } catch (err) {
-      warningMessage = `Treg live lookup network fallback: ${err instanceof Error ? err.message : "Handled safely"}`;
+    } else {
+      throw new Error(`Treg company search failed with HTTP ${searchRes.status}.`);
     }
   }
 

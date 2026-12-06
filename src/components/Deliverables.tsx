@@ -5,7 +5,7 @@ import { WhatsAppIcon, MailIcon } from "./icons/WhatsAppIcon";
 interface Deliverable {
   title: string;
   body: string;
-  phase: "Setup" | "Ongoing";
+  phase: "Setup" | "Ongoing" | "Planned";
   icon: ReactNode;
 }
 
@@ -64,8 +64,8 @@ const DELIVERABLES: Deliverable[] = [
   },
   {
     title: "WhatsApp & Email Results Handoff",
-    phase: "Ongoing",
-    body: "Every warm reply, booked call, and campaign update is sent straight to your WhatsApp and email inbox—no complicated dashboard to check.",
+    phase: "Planned",
+    body: "WhatsApp and email delivery can be connected after the sample pipeline is ready. No messages are sent by this preview.",
     icon: (
       <>
         <path d="M21 11.5a8.4 8.4 0 0 1-12.2 7.5L3 21l2-5.6A8.4 8.4 0 1 1 21 11.5z" />
