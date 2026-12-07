@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 
 /**
- * Tiny hash router for the single-file build.
+ * Hash and path routing for the landing page and its sample flows.
  *
  * Paths stay hash-based (`#/terms`, `#/privacy`, `#/sample/abc123`), so the app
  * works from a static file host with no server rewrites and no full dashboard.
@@ -14,6 +15,8 @@ export type Route =
   | { name: "auth"; sampleRunId: string; sampleSlug: string }
   | { name: "campaign"; sampleRunId: string };
 
+type RouteLocation = Pick<Location, "hash" | "pathname" | "search">;
+
 export function normalizePath(raw: string): string {
   const trimmed = (raw || "/").trim();
   const noHash = trimmed.replace(/^#/, "");
@@ -21,7 +24,7 @@ export function normalizePath(raw: string): string {
   return withSlash.length > 1 ? withSlash.replace(/\/+$/, "") : withSlash;
 }
 
-export function parseRoute(location = window.location): Route {
+export function parseRoute(location: RouteLocation = window.location): Route {
   const rawPath = location.hash.startsWith("#/")
     ? location.hash.slice(1)
     : `${location.pathname}${location.hash.replace(/^#/, "")}`;
@@ -101,10 +104,12 @@ export function scrollToId(id: string) {
 }
 
 export function useRoute(): Route {
-  const [route, setRoute] = useState<Route>(() => parseRoute());
+  const pathname = usePathname();
+  const [clientRoute, setClientRoute] = useState<Route | null>(null);
 
   useEffect(() => {
-    const update = () => setRoute(parseRoute());
+    const update = () => setClientRoute(parseRoute());
+    update();
     window.addEventListener("hashchange", update);
     window.addEventListener("popstate", update);
     return () => {
@@ -113,5 +118,12 @@ export function useRoute(): Route {
     };
   }, []);
 
-  return route;
+  return (
+    clientRoute ??
+    parseRoute({
+      pathname: pathname || "/",
+      search: "",
+      hash: "",
+    })
+  );
 }

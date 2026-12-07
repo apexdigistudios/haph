@@ -83,7 +83,7 @@ export async function performPipeline(
 
     throw new Error("Your sample is taking longer than expected. Please try again shortly.");
   } catch (error) {
-    if (import.meta.env.DEV && error instanceof PipelineUnavailableError) {
+    if (process.env.NODE_ENV !== "production" && error instanceof PipelineUnavailableError) {
       return createMockPipelineResult(request);
     }
     throw error;
