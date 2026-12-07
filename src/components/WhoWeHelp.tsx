@@ -10,31 +10,9 @@ interface NicheCard {
 
 const NICHES: NicheCard[] = [
   {
-    name: "Bulk Goods & Packaging",
-    aside: "Bags, boxes, wholesale items, supplies",
-    body: "Reach shop owners, event planners, hotels, and buyers who order in larger amounts.",
-    icon: (
-      <>
-        <path d="M3 7l9-4 9 4v10l-9 4-9-4V7z" />
-        <path d="M3 7l9 4 9-4M12 11v10" />
-      </>
-    ),
-  },
-  {
-    name: "Schools & Local Shops",
-    aside: "Schools, clinics, salons, local services",
-    body: "Reach local decision-makers with simple, friendly messages that fit nearby communities.",
-    icon: (
-      <>
-        <path d="M3 21h18M5 21V8l7-5 7 5v13" />
-        <path d="M9 21v-6h6v6M9 11h.01M15 11h.01" />
-      </>
-    ),
-  },
-  {
-    name: "Marketing & Design Teams",
-    aside: "Ads, branding, content, creative work",
-    body: "Reach business owners and marketing leads who want more customers without hiring full-time staff.",
+    name: "B2B Marketing, Creative & PR Agencies",
+    aside: "Paid media, brand, content, public relations",
+    body: "Reach founders and marketing leaders at B2B firms launching products or expanding into new markets.",
     icon: (
       <>
         <path d="M12 19l7-7 3 3-7 7-3-3z" />
@@ -45,9 +23,9 @@ const NICHES: NicheCard[] = [
     ),
   },
   {
-    name: "Tech & Computer Help",
-    aside: "Websites, apps, IT support, tools",
-    body: "Reach owners and managers who need dependable tech help to save time or fix problems.",
+    name: "IT Consulting, Cybersecurity & MSPs",
+    aside: "Managed IT, security, cloud support",
+    body: "Reach IT and operations leaders facing security reviews, insurance renewals, or office growth.",
     icon: (
       <>
         <rect x="3" y="4" width="18" height="12" rx="2" />
@@ -56,9 +34,20 @@ const NICHES: NicheCard[] = [
     ),
   },
   {
-    name: "Hiring, Property & Delivery",
-    aside: "Staffing, spaces, moving goods, logistics",
-    body: "Reach busy managers and owners who need reliable workers, space, or delivery right now.",
+    name: "Recruitment, Staffing & Executive Search",
+    aside: "Specialist hiring, staffing, search",
+    body: "Reach people leaders and hiring managers with open specialist roles or new contracts to deliver.",
+    icon: (
+      <>
+        <circle cx="9" cy="8" r="3" />
+        <path d="M3 20v-1a6 6 0 0112 0v1M16 5a3 3 0 010 6M18 14a5 5 0 013 5v1" />
+      </>
+    ),
+  },
+  {
+    name: "Commercial Real Estate, Property & Logistics/Freight",
+    aside: "Commercial space, property, freight",
+    body: "Reach operations and property leaders opening locations, renewing leases, or moving more goods.",
     icon: (
       <>
         <path d="M1 8h13v9H1zM14 11h4l3 3v3h-7z" />
@@ -68,13 +57,24 @@ const NICHES: NicheCard[] = [
     ),
   },
   {
-    name: "Food, Hotels & Events",
-    aside: "Catering, venues, hospitality, planners",
-    body: "Reach event organizers, managers, and companies planning gatherings or buying supplies.",
+    name: "B2B SaaS Startups & Fractional Executives",
+    aside: "B2B software, GTM, fractional leadership",
+    body: "Reach SaaS founders hiring sales teams, raising funds, or entering a new business market.",
     icon: (
       <>
-        <path d="M4 3v7a2 2 0 002 2v9M8 3v7a2 2 0 01-2 2M6 3v5" />
-        <path d="M15 3c-1.5 2-2 4.5-2 7 0 2 1 3 3 3v8M16 3v18" />
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M8 8h8M8 12h3M8 16h6M16 12h.01" />
+      </>
+    ),
+  },
+  {
+    name: "B2B Wholesale Distributors",
+    aside: "Branded merchandise, bags, furnishings, supplies",
+    body: "Reach procurement and facilities teams buying branded goods or bulk supplies for multiple sites.",
+    icon: (
+      <>
+        <path d="M3 7l9-4 9 4v10l-9 4-9-4V7z" />
+        <path d="M3 7l9 4 9-4M12 11v10" />
       </>
     ),
   },
@@ -89,11 +89,11 @@ export function WhoWeHelp() {
       <div className="mx-auto w-full min-w-0 max-w-7xl px-4 sm:px-6 md:px-8">
         <Reveal className="mx-auto mb-6 w-full min-w-0 max-w-3xl text-center sm:mb-8">
           <h2 className="t-h2 mx-auto mt-2.5 min-w-0 font-semibold text-ink">
-            Built for many kinds of businesses and markets.
+            Built for six B2B sectors across three markets.
           </h2>
           <p className="t-body mx-auto mt-3 min-w-0 max-w-2xl text-muted">
-            Whether you sell bulk goods in Accra, run a local service, or offer B2B help in the US
-            or UK, we shape the message to fit how buyers talk.
+            From agencies and software firms to specialist suppliers, we shape outreach around
+            real buying signals in Ghana, the United States, and the United Kingdom.
           </p>
           <div className="mt-5 inline-flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-full border border-sky bg-card px-4 py-2 text-xs font-medium text-muted">
             <span className="relative flex h-2 w-2 shrink-0">

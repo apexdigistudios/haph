@@ -6,7 +6,7 @@ import { cn } from "../utils/cn";
 import { WhatsAppIcon, MailIcon } from "./icons/WhatsAppIcon";
 
 /** Order of the niche switcher pills (per copy spec). */
-const NICHE_ORDER: NicheId[] = ["wholesale", "local", "agencies", "it", "hiremove", "food"];
+const NICHE_ORDER: NicheId[] = ["agencies", "it", "recruitment", "realestate", "saas", "wholesale"];
 
 function buildItems(niche: NicheId): MarqueeItem[] {
   const example = NICHE_PREVIEWS[niche];
@@ -54,6 +54,8 @@ function buildItems(niche: NicheId): MarqueeItem[] {
             <p className={exampleText}>
               {example.matches[0].score}% fit · {example.matches[0].region}
             </p>
+            <p className={`${exampleLabel} mt-2`}>Buying signal</p>
+            <p className={exampleText}>{example.buyingSignal}</p>
           </div>
         </div>
       ),
@@ -70,7 +72,9 @@ function buildItems(niche: NicheId): MarqueeItem[] {
             you.
           </p>
           <div className={exampleStrip}>
-            <p className={exampleLabel}>Sample subject: {example.sampleEmail.subject}</p>
+            <p className={exampleLabel}>Outreach angle</p>
+            <p className={exampleText}>{example.outreachAngle}</p>
+            <p className={`${exampleLabel} mt-2`}>Sample subject: {example.sampleEmail.subject}</p>
             <p className={exampleText}>To {example.sampleEmail.toName} · {example.sampleEmail.toRole}</p>
           </div>
         </div>

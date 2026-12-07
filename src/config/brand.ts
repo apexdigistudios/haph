@@ -11,6 +11,8 @@ export interface NichePreviewExample {
   sampleDescription: string;
   businessName: string;
   offerSummary: string;
+  buyingSignal: string;
+  outreachAngle: string;
   matches: {
     category: string;
     score: number;
@@ -43,12 +45,12 @@ export const BRAND_CONFIG = {
   regionsList: ["Ghana", "United States", "United Kingdom"],
   // Niche presets
   niches: [
-    { id: "local", label: "Schools & Local Shops" },
-    { id: "food", label: "Food, Hotels & Events" },
-    { id: "wholesale", label: "Bulk Goods & Packaging" },
-    { id: "agencies", label: "Marketing & Design Teams" },
-    { id: "it", label: "Tech & Computer Help" },
-    { id: "hiremove", label: "Hiring, Property & Delivery" },
+    { id: "agencies", label: "B2B Marketing, Creative & PR Agencies" },
+    { id: "it", label: "IT Consulting, Cybersecurity & MSPs" },
+    { id: "recruitment", label: "Recruitment, Staffing & Executive Search" },
+    { id: "realestate", label: "Commercial Real Estate, Property & Logistics/Freight" },
+    { id: "saas", label: "B2B SaaS Startups & Fractional Executives" },
+    { id: "wholesale", label: "B2B Wholesale Distributors" },
   ],
   // Nav links (smooth-scroll sections on the single page)
   nav: [
@@ -81,74 +83,26 @@ export const BRAND_CONFIG = {
 export type NicheId = (typeof BRAND_CONFIG.niches)[number]["id"];
 
 export const NICHE_PREVIEWS: Record<NicheId, NichePreviewExample> = {
-  wholesale: {
-    id: "wholesale",
-    label: "Bulk Goods & Packaging",
-    sampleUrl: "accrapackaging.com",
-    sampleDescription:
-      "We make custom printed packaging and branded tote bags in bulk, with fast reorders.",
-    businessName: "Accra Packaging",
-    offerSummary: "Custom printed packaging, branded tote bags & bulk supplies",
-    matches: [
-      { category: "Corporate Event Planners", score: 98, region: "Accra · London · New York" },
-      { category: "Hotel & Hospitality Groups", score: 94, region: "Ghana & UK" },
-      { category: "Commercial Procurement Teams", score: 91, region: "US & UK" },
-    ],
-    sampleEmail: {
-      toName: "Sarah Boateng",
-      toRole: "Events Director · Summit Corporate Events",
-      subject: "Quick idea for your upcoming conference kits",
-      body: "Hi Sarah — I saw you're planning three corporate summits this quarter. We make custom-branded bags and welcome kits in bulk, with a 10-day turnaround. Want me to send a few samples and prices?",
-    },
-    sampleReply: {
-      prospectReply: "Yes, can we talk Tuesday at 2pm?",
-      bookedSlot: "Meeting booked · Tue 2:00 PM",
-      calendarNote: "Hafnyx sent your calendar invite to Sarah and added the call to your schedule.",
-    },
-  },
-  local: {
-    id: "local",
-    label: "Schools & Local Shops",
-    sampleUrl: "brightcampus.com.gh",
-    sampleDescription:
-      "We supply schools, clinics and local shops with everyday essentials and reliable service.",
-    businessName: "BrightCampus Supplies",
-    offerSummary: "Everyday supplies & dependable service for schools, clinics and local shops",
-    matches: [
-      { category: "Private School Administrators", score: 98, region: "Accra · Kumasi" },
-      { category: "Clinic & Practice Managers", score: 94, region: "Ghana & UK" },
-      { category: "Coworking & Hotel Managers", score: 91, region: "US & UK" },
-    ],
-    sampleEmail: {
-      toName: "Elizabeth Amankwah",
-      toRole: "Head of School · Heritage International Academy",
-      subject: "A simpler way to handle your campus supplies",
-      body: "Hi Dr. Amankwah — we help schools like Heritage Academy get supplies and services without the usual back-and-forth. Could I send a short list of what we cover for campuses like yours?",
-    },
-    sampleReply: {
-      prospectReply: "Yes, can we talk Tuesday at 2pm?",
-      bookedSlot: "Meeting booked · Tue 2:00 PM",
-      calendarNote: "Hafnyx sent your calendar invite to Dr. Amankwah and added the call to your schedule.",
-    },
-  },
   agencies: {
     id: "agencies",
-    label: "Marketing & Design Teams",
-    sampleUrl: "harborcreative.co",
+    label: "B2B Marketing, Creative & PR Agencies",
+    sampleUrl: "northstarcreative.example",
     sampleDescription:
-      "We run ads, design brands and make short videos that help businesses get more customers.",
-    businessName: "Harbor Creative Studio",
-    offerSummary: "Ads, branding & short videos that bring in more customers",
+      "We help B2B companies grow with paid media, brand creative, and public relations.",
+    businessName: "Northstar Creative",
+    offerSummary: "Paid media, brand creative, and PR for growing B2B companies",
+    buyingSignal: "A new product launch or open marketing roles can mean the team needs campaign capacity.",
+    outreachAngle: "Offer a focused creative or PR sprint that supports the launch without adding headcount.",
     matches: [
-      { category: "Growing Consumer & Retail Brands", score: 98, region: "UK & US" },
-      { category: "Multi-Location Clinics & Wellness Groups", score: 95, region: "US & Ghana" },
-      { category: "Funded Software & Fintech Founders", score: 92, region: "Accra · London" },
+      { category: "B2B firms preparing a product launch", score: 98, region: "London · New York" },
+      { category: "SaaS teams hiring marketing staff", score: 95, region: "Accra · London" },
+      { category: "Growing firms expanding into new markets", score: 92, region: "Ghana · US · UK" },
     ],
     sampleEmail: {
       toName: "Claire Henderson",
-      toRole: "Head of Marketing · Oak & Loom Home",
-      subject: "Loved your new autumn collection launch",
-      body: "Hi Claire — your new homeware line looks great. I noticed your product pages don't have short demo videos yet, which usually bumps online orders nicely. Open to a quick 15-minute chat next week?",
+      toRole: "Marketing Director · Oak & Loom Software",
+      subject: "Creative support for your upcoming launch",
+      body: "Hi Claire — I saw Oak & Loom is preparing a new product launch. We help B2B teams plan the creative and PR around launches without adding a full-time hire. Would a short chat be useful?",
     },
     sampleReply: {
       prospectReply: "Yes, can we talk Tuesday at 2pm?",
@@ -158,22 +112,24 @@ export const NICHE_PREVIEWS: Record<NicheId, NichePreviewExample> = {
   },
   it: {
     id: "it",
-    label: "Tech & Computer Help",
-    sampleUrl: "crestline-it.co.uk",
+    label: "IT Consulting, Cybersecurity & MSPs",
+    sampleUrl: "crestlineit.example",
     sampleDescription:
-      "We keep office computers, websites and backups running smoothly for small and mid-size teams.",
-    businessName: "Crestline IT Support",
-    offerSummary: "Dependable computer, website & backup help for busy offices",
+      "We provide managed IT, cybersecurity reviews, and cloud support for growing businesses.",
+    businessName: "Crestline IT",
+    offerSummary: "Managed IT, cybersecurity, and cloud support for small and mid-size firms",
+    buyingSignal: "A new office, security certification deadline, or cyber-insurance renewal creates a timely need.",
+    outreachAngle: "Lead with a practical risk review or managed-support plan tied to the buyer’s deadline.",
     matches: [
-      { category: "Law & Accounting Firms (25–150 staff)", score: 98, region: "London & Manchester" },
-      { category: "Private Healthcare & Dental Groups", score: 95, region: "UK & US" },
-      { category: "Financial Services & Microfinance Offices", score: 91, region: "Accra & Lagos" },
+      { category: "Professional firms renewing cyber insurance", score: 98, region: "London · Chicago" },
+      { category: "Mid-market teams opening new offices", score: 95, region: "Accra · Kumasi" },
+      { category: "Businesses preparing for security audits", score: 92, region: "Ghana · US · UK" },
     ],
     sampleEmail: {
       toName: "David Mensah",
       toRole: "Managing Partner · Mensah & Cole Advisory",
-      subject: "Keeping your three offices covered on tech support",
-      body: "Hi David — growing firms often hit a point where fixing computers one at a time slows everyone down. We keep offices like yours running for one flat fee. Worth a short call to see if we fit?",
+      subject: "A quick security check before your renewal",
+      body: "Hi David — many growing firms review their IT controls before cyber-insurance renewal. We help teams spot gaps and keep systems supported. Would a short security review be helpful?",
     },
     sampleReply: {
       prospectReply: "Yes, can we talk Tuesday at 2pm?",
@@ -181,24 +137,26 @@ export const NICHE_PREVIEWS: Record<NicheId, NichePreviewExample> = {
       calendarNote: "Hafnyx sent your calendar invite to David and added the call to your schedule.",
     },
   },
-  hiremove: {
-    id: "hiremove",
-    label: "Hiring, Property & Delivery",
-    sampleUrl: "verve-talent.com",
+  recruitment: {
+    id: "recruitment",
+    label: "Recruitment, Staffing & Executive Search",
+    sampleUrl: "vervetalent.example",
     sampleDescription:
-      "We help companies hire staff, find office or warehouse space, and move goods reliably.",
+      "We place specialist technology and finance talent for growing teams.",
     businessName: "Verve Talent Partners",
-    offerSummary: "Staffing, commercial space & reliable delivery for growing teams",
+    offerSummary: "Specialist recruitment and executive search for growing companies",
+    buyingSignal: "Several long-open roles or a new contract win often means hiring needs are urgent.",
+    outreachAngle: "Offer a shortlist for the hardest-to-fill role and explain how quickly candidates can be introduced.",
     matches: [
-      { category: "Companies Hiring Right Now", score: 98, region: "US & UK" },
-      { category: "Offices & Warehouses Needing Space", score: 94, region: "Ghana & UK" },
-      { category: "Businesses Shipping Goods Weekly", score: 91, region: "All three regions" },
+      { category: "Employers with multiple open specialist roles", score: 98, region: "New York · London" },
+      { category: "Firms that just won new delivery contracts", score: 95, region: "Accra · Tema" },
+      { category: "Teams growing finance or technology functions", score: 92, region: "Ghana · US · UK" },
     ],
     sampleEmail: {
       toName: "Hannah Brooks",
       toRole: "People Director · Northbridge Foods",
-      subject: "Your open roles + warehouse space",
-      body: "Hi Hannah — saw Northbridge is hiring and expanding space. We help teams like yours fill roles and sort logistics fast, usually inside 30 days. Worth a quick chat this week?",
+      subject: "Help with your open operations roles",
+      body: "Hi Hannah — I noticed Northbridge is hiring across operations. We help growing teams find experienced people for hard-to-fill roles. Would it help if I shared a short candidate plan?",
     },
     sampleReply: {
       prospectReply: "Yes, can we talk Tuesday at 2pm?",
@@ -206,29 +164,85 @@ export const NICHE_PREVIEWS: Record<NicheId, NichePreviewExample> = {
       calendarNote: "Hafnyx sent your calendar invite to Hannah and added the call to your schedule.",
     },
   },
-  food: {
-    id: "food",
-    label: "Food, Hotels & Events",
-    sampleUrl: "savorycollective.com",
+  realestate: {
+    id: "realestate",
+    label: "Commercial Real Estate, Property & Logistics/Freight",
+    sampleUrl: "harborproperty.example",
     sampleDescription:
-      "We provide catering, event supplies and venue support for offices, hotels and private events.",
-    businessName: "Savory Collective",
-    offerSummary: "Catering, venue planning & event supplies for gatherings of every size",
+      "We help businesses lease commercial space and coordinate regional freight and warehousing.",
+    businessName: "Harbor Property & Freight",
+    offerSummary: "Commercial property support, warehousing, and regional freight coordination",
+    buyingSignal: "New locations, lease expirations, or rising shipment volumes prompt buyers to review options.",
+    outreachAngle: "Connect a location or delivery need to a clear comparison of space, routes, and service levels.",
     matches: [
-      { category: "Corporate Event Planners", score: 98, region: "Accra · London" },
-      { category: "Hotels & Venues", score: 94, region: "Ghana & UK" },
-      { category: "Offices Ordering Weekly Catering", score: 91, region: "US & UK" },
+      { category: "Retailers opening new locations", score: 98, region: "Accra · Kumasi" },
+      { category: "Businesses nearing a commercial lease renewal", score: 95, region: "London · Manchester" },
+      { category: "Importers with growing freight volumes", score: 92, region: "Ghana · US · UK" },
     ],
     sampleEmail: {
-      toName: "Claire Henderson",
-      toRole: "Office Manager · Harbour Point Coworking",
-      subject: "Lunch your members will talk about",
-      body: "Hi Claire — we cater office lunches and event spreads that get great reviews, with delivery always on time. Could I send a sample menu for your next members' event?",
+      toName: "Kwame Addo",
+      toRole: "Operations Director · Meridian Imports",
+      subject: "Planning space for your growing shipments",
+      body: "Hi Kwame — I saw Meridian is bringing in more stock this quarter. We help importers compare warehouse space and freight options before capacity gets tight. Open to a quick call?",
     },
     sampleReply: {
       prospectReply: "Yes, can we talk Tuesday at 2pm?",
       bookedSlot: "Meeting booked · Tue 2:00 PM",
-      calendarNote: "Hafnyx sent your calendar invite to Claire and added the call to your schedule.",
+      calendarNote: "Hafnyx sent your calendar invite to Kwame and added the call to your schedule.",
+    },
+  },
+  saas: {
+    id: "saas",
+    label: "B2B SaaS Startups & Fractional Executives",
+    sampleUrl: "launchlane.example",
+    sampleDescription:
+      "We provide fractional go-to-market leadership and revenue operations for B2B software startups.",
+    businessName: "LaunchLane Advisory",
+    offerSummary: "Fractional GTM leadership and RevOps for B2B SaaS startups",
+    buyingSignal: "Fresh funding, first sales hires, or a new market launch can expose a leadership gap.",
+    outreachAngle: "Offer a short working session to identify the next sales-process bottleneck before hiring full time.",
+    matches: [
+      { category: "SaaS startups hiring their first sales team", score: 98, region: "New York · London" },
+      { category: "Recently funded software businesses", score: 95, region: "Accra · London" },
+      { category: "Founders entering a new B2B market", score: 92, region: "Ghana · US · UK" },
+    ],
+    sampleEmail: {
+      toName: "Jordan Lee",
+      toRole: "Founder · Cedar Ridge Software",
+      subject: "A steady sales process before your next hire",
+      body: "Hi Jordan — I saw Cedar Ridge is building its sales team. We help B2B software founders set up a simple go-to-market plan and sales process before adding more hires. Would a short working session help?",
+    },
+    sampleReply: {
+      prospectReply: "Yes, can we talk Tuesday at 2pm?",
+      bookedSlot: "Meeting booked · Tue 2:00 PM",
+      calendarNote: "Hafnyx sent your calendar invite to Jordan and added the call to your schedule.",
+    },
+  },
+  wholesale: {
+    id: "wholesale",
+    label: "B2B Wholesale Distributors",
+    sampleUrl: "accrawholesale.example",
+    sampleDescription:
+      "We distribute branded merchandise, bags, furnishings, and bulk commercial supplies.",
+    businessName: "Accra Wholesale Supply",
+    offerSummary: "Branded merchandise, bags, furnishings, and bulk commercial supplies",
+    buyingSignal: "New branches, seasonal campaigns, or repeat purchase cycles point to an active supply need.",
+    outreachAngle: "Lead with dependable availability, bulk pricing, and a simple reorder plan for their locations.",
+    matches: [
+      { category: "Retailers adding new branches", score: 98, region: "Accra · Kumasi" },
+      { category: "Hospitality groups refreshing furnishings", score: 95, region: "London · Manchester" },
+      { category: "Companies ordering branded event kits", score: 92, region: "Ghana · US · UK" },
+    ],
+    sampleEmail: {
+      toName: "Sarah Boateng",
+      toRole: "Procurement Manager · Summit Business Group",
+      subject: "Bulk bags and supplies for your new locations",
+      body: "Hi Sarah — I saw Summit is preparing to open new locations. We supply branded bags and everyday commercial goods in bulk, with dependable reorders. Would a short product list and price range be useful?",
+    },
+    sampleReply: {
+      prospectReply: "Yes, can we talk Tuesday at 2pm?",
+      bookedSlot: "Meeting booked · Tue 2:00 PM",
+      calendarNote: "Hafnyx sent your calendar invite to Sarah and added the call to your schedule.",
     },
   },
 };

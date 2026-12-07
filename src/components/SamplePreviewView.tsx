@@ -145,8 +145,21 @@ export function SamplePreviewView({ slug, onBack, result }: SamplePreviewViewPro
           </div>
         </Reveal>
 
-        {/* Sample message angle */}
         <Reveal delay={2} className="mt-4 w-full min-w-0">
+          <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 sm:p-5">
+            <div className="min-w-0">
+              <h2 className="text-[14px] font-semibold tracking-tight text-ink">Buying signal</h2>
+              <p className="t-small mt-1.5 leading-relaxed text-muted">{example.buyingSignal}</p>
+            </div>
+            <div className="min-w-0 border-t border-line pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+              <h2 className="text-[14px] font-semibold tracking-tight text-ink">Outreach angle</h2>
+              <p className="t-small mt-1.5 leading-relaxed text-muted">{example.outreachAngle}</p>
+            </div>
+          </div>
+        </Reveal>
+
+        {/* Sample message angle */}
+        <Reveal delay={3} className="mt-4 w-full min-w-0">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <h2 className="text-[15px] font-semibold tracking-tight text-ink">Sample message angle</h2>
             <p className="t-small mt-1 text-muted">
@@ -175,7 +188,7 @@ export function SamplePreviewView({ slug, onBack, result }: SamplePreviewViewPro
         </Reveal>
 
         {/* Estimated replies & meetings */}
-        <Reveal delay={3} className="mt-4 w-full min-w-0">
+        <Reveal delay={4} className="mt-4 w-full min-w-0">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2">
               <h2 className="text-[15px] font-semibold tracking-tight text-ink">Estimated replies &amp; meetings</h2>
@@ -214,7 +227,7 @@ export function SamplePreviewView({ slug, onBack, result }: SamplePreviewViewPro
         </Reveal>
 
         {/* WhatsApp-first delivery note + share */}
-        <Reveal delay={4} className="mt-4 w-full min-w-0">
+        <Reveal delay={5} className="mt-4 w-full min-w-0">
           <div className="rounded-2xl border border-solid bg-gradient-to-b from-sky-soft via-white to-white p-4 shadow-sm sm:p-5">
             <h2 className="text-[15px] font-semibold tracking-tight text-ink">How you get the full results</h2>
             <p className="t-small mt-1.5 leading-relaxed text-muted">

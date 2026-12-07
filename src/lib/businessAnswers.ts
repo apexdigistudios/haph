@@ -231,93 +231,93 @@ export interface AnswerExample {
 
 export const ANSWER_EXAMPLES: AnswerExample[] = [
   {
-    id: "local",
-    label: "Schools & Local Shops",
-    answers: {
-      hasWebsite: true,
-      websiteUrl: "brightcampus.com.gh",
-      socialLink: "",
-      whatYouSell:
-        "We supply schools, clinics and local shops with everyday essentials and reliable service, with quick delivery.",
-      idealBuyer:
-        "School administrators, clinic managers and shop owners — Head Teachers, Practice Managers and Owners",
-      regions: ["ghana"],
-      senderName: "BrightCampus Supplies",
-    },
-  },
-  {
-    id: "food",
-    label: "Food, Hotels & Events",
-    answers: {
-      hasWebsite: true,
-      websiteUrl: "savorycollective.com",
-      socialLink: "",
-      whatYouSell:
-        "We provide catering, event supplies and venue support for offices, hotels and private events.",
-      idealBuyer:
-        "Event planners, hotel managers and office managers — Events Directors, F&B Managers and Office Managers",
-      regions: ["ghana", "uk"],
-      senderName: "Savory Collective",
-    },
-  },
-  {
-    id: "wholesale",
-    label: "Bulk Goods & Packaging",
-    answers: {
-      hasWebsite: true,
-      websiteUrl: "accrapackaging.com",
-      socialLink: "",
-      whatYouSell:
-        "We make custom printed packaging and branded tote bags in bulk, with fast reorders.",
-      idealBuyer:
-        "Event planners, hotel groups and procurement teams — Events Directors, Procurement Managers and Office Managers",
-      regions: ["ghana", "uk"],
-      senderName: "Accra Packaging",
-    },
-  },
-  {
     id: "agencies",
-    label: "Marketing & Design Teams",
+    label: "B2B Marketing, Creative & PR Agencies",
     answers: {
-      hasWebsite: true,
-      websiteUrl: "harborcreative.co",
+      hasWebsite: false,
+      websiteUrl: "",
       socialLink: "",
       whatYouSell:
-        "We run ads, design brands and make short videos that help businesses get more customers.",
+        "We help B2B companies grow with paid media, brand creative, and public relations.",
       idealBuyer:
-        "Business owners and marketing leads at growing brands — Founders, Marketing Directors and Brand Managers",
-      regions: ["uk", "us"],
-      senderName: "Harbor Creative",
+        "B2B SaaS and professional services firms preparing a launch — Founders, CMOs and Marketing Directors",
+      regions: ["us", "uk"],
+      senderName: "Northstar Creative",
     },
   },
   {
     id: "it",
-    label: "Tech & Computer Help",
+    label: "IT Consulting, Cybersecurity & MSPs",
     answers: {
-      hasWebsite: true,
-      websiteUrl: "crestline-it.co.uk",
+      hasWebsite: false,
+      websiteUrl: "",
       socialLink: "",
       whatYouSell:
-        "We keep office computers, websites and backups running smoothly for small and mid-size teams.",
+        "We provide managed IT, cybersecurity reviews, and cloud support for growing businesses.",
       idealBuyer:
-        "Law firms, clinics and growing offices — Managing Partners, Operations Directors and Office Managers",
-      regions: ["uk"],
+        "Professional firms with security reviews or renewals coming up — Managing Partners, IT Directors and Operations Managers",
+      regions: ["ghana", "uk", "us"],
       senderName: "Crestline IT",
     },
   },
   {
-    id: "hiremove",
-    label: "Hiring, Property & Delivery",
+    id: "recruitment",
+    label: "Recruitment, Staffing & Executive Search",
     answers: {
-      hasWebsite: true,
-      websiteUrl: "verve-talent.com",
+      hasWebsite: false,
+      websiteUrl: "",
       socialLink: "",
       whatYouSell:
-        "We help companies hire staff, find office or warehouse space, and move goods reliably.",
+        "We place specialist technology and finance talent for growing teams.",
       idealBuyer:
-        "Growing companies and busy operations teams — Heads of People, Operations Directors and Founders",
+        "Employers with long-open specialist roles or new contracts — People Directors, Hiring Managers and Founders",
       regions: ["us", "uk"],
-      senderName: "Verve Talent",
+      senderName: "Verve Talent Partners",
+    },
+  },
+  {
+    id: "realestate",
+    label: "Commercial Real Estate, Property & Logistics/Freight",
+    answers: {
+      hasWebsite: false,
+      websiteUrl: "",
+      socialLink: "",
+      whatYouSell:
+        "We help businesses lease commercial space and coordinate regional freight and warehousing.",
+      idealBuyer:
+        "Importers, retailers opening locations, and property operators — Operations Directors, Property Managers and Procurement Leads",
+      regions: ["ghana", "us", "uk"],
+      senderName: "Harbor Property & Freight",
+    },
+  },
+  {
+    id: "saas",
+    label: "B2B SaaS Startups & Fractional Executives",
+    answers: {
+      hasWebsite: false,
+      websiteUrl: "",
+      socialLink: "",
+      whatYouSell:
+        "We provide fractional go-to-market leadership and revenue operations for B2B software startups.",
+      idealBuyer:
+        "B2B SaaS startups hiring sales teams or entering new markets — Founders, CEOs and Revenue Leaders",
+      regions: ["us", "uk", "ghana"],
+      senderName: "LaunchLane Advisory",
+    },
+  },
+  {
+    id: "wholesale",
+    label: "B2B Wholesale Distributors",
+    answers: {
+      hasWebsite: false,
+      websiteUrl: "",
+      socialLink: "",
+      whatYouSell:
+        "We distribute branded merchandise, bags, furnishings, and bulk commercial supplies.",
+      idealBuyer:
+        "Retailers adding branches, hospitality groups, and companies buying event kits — Procurement Managers, Facilities Directors and Owners",
+      regions: ["ghana", "us", "uk"],
+      senderName: "Accra Wholesale Supply",
     },
   },
 ];

@@ -20,7 +20,7 @@ export interface CaseStudy {
 export const CASE_STUDIES: CaseStudy[] = [
   {
     client: "BrightPath Creative",
-    industry: "Marketing & Design Teams",
+    industry: "B2B Marketing, Creative & PR Agencies",
     region: "United Kingdom",
     challenge: "They mostly got work from referrals. When things got busy, finding new clients stopped.",
     result: "Steady chats every week with marketing leads at growing brands.",
@@ -34,7 +34,7 @@ export const CASE_STUDIES: CaseStudy[] = [
   },
   {
     client: "Crestline IT",
-    industry: "Tech & Computer Help",
+    industry: "IT Consulting, Cybersecurity & MSPs",
     region: "United States",
     challenge: "Hiring a salesperson took months, and meetings were still up and down.",
     result: "Talks with office managers and operations leads — without a new hire.",
@@ -47,11 +47,11 @@ export const CASE_STUDIES: CaseStudy[] = [
     quoteBy: "Marcus Reid, Founder",
   },
   {
-    client: "Accra Packaging",
-    industry: "Bulk Goods & Packaging",
+    client: "Accra Wholesale Supply",
+    industry: "B2B Wholesale Distributors",
     region: "Ghana",
-    challenge: "Wanted hotel and event buyers but had no way to reach them.",
-    result: "Chats with procurement teams at hotels and event companies.",
+    challenge: "Wanted more repeat orders from business buyers but had no way to reach them.",
+    result: "Chats with procurement teams at retailers and growing companies.",
     metrics: [
       { label: "Meetings each month", value: "14" },
       { label: "New pipeline", value: "$95K" },

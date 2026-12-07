@@ -49,7 +49,7 @@ export function CTACard({ onSubmit, loading = false }: CTACardProps) {
       return;
     }
     if (targetAudience.trim().length < 4) {
-      setError("Tell us who you want to reach, such as school owners or clinic managers.");
+      setError("Tell us who you want to reach, such as SaaS founders or procurement managers.");
       return;
     }
     onSubmit({
@@ -132,7 +132,7 @@ export function CTACard({ onSubmit, loading = false }: CTACardProps) {
                   placeholder={
                     mode === "website"
                       ? "Drop your website (like yourcompany.com)..."
-                      : "Tell us in a few words what you sell..."
+                      : "Tell us what you sell to businesses..."
                   }
                   aria-label={mode === "website" ? "Drop your website" : "Tell us what you sell"}
                   className="h-10 w-full min-w-0 bg-transparent text-[14px] leading-relaxed text-ink placeholder:text-faint focus:outline-none"
@@ -173,7 +173,7 @@ export function CTACard({ onSubmit, loading = false }: CTACardProps) {
                     setTargetAudience(e.target.value);
                     setError(null);
                   }}
-                  placeholder="e.g. school owners and head teachers"
+                  placeholder="e.g. SaaS founders, IT directors, or procurement managers"
                   aria-label="Who do you want to reach?"
                   className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-ink placeholder:text-faint focus:border-sky-strong focus:outline-none"
                 />
