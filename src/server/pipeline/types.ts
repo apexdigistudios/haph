@@ -11,6 +11,7 @@ export interface SampleLead {
   phoneType?: "decision-maker" | "business";
   contactHint: string;
   hookSignal: string;
+  fitReason?: string;
   draftPitch: string;
   channel: "whatsapp-ready" | "email-ready";
 }
@@ -20,6 +21,9 @@ export interface PipelineResult {
   status: "processing" | "completed" | "failed";
   workflowStep?: number;
   taskId?: string;
+  sampleRunId?: string;
+  sampleSessionToken?: string;
+  warningMessage?: string;
   errorMessage?: string;
   businessSummary: string;
   icpSummary: string;
@@ -39,6 +43,7 @@ export interface PipelineRequest {
   description?: string;
   niche?: string;
   country?: string;
+  sampleSessionToken?: string;
 }
 
 export interface PipelineStatusContext {
@@ -47,4 +52,5 @@ export interface PipelineStatusContext {
   icpSummary: string;
   leads: SampleLead[];
   estimatedMatches: number;
+  sampleRunId?: string;
 }

@@ -46,7 +46,7 @@ export function SamplePreviewView({ slug, onBack, result }: SamplePreviewViewPro
   const metrics = computeVolumeMetrics(buyers);
 
   if (result) {
-    return <PipelineResultsView result={result.data} onBack={onBack} />;
+    return <PipelineResultsView result={result.data} onBack={onBack} sampleSlug={slug} />;
   }
 
   const businessName = example.businessName;

@@ -1,4 +1,9 @@
-import { createPipelineSample, PipelineError } from "../src/server/pipeline/index.js";
+import {
+  createPipelineSample,
+  parsePipelineRequest,
+  PipelineError,
+} from "../src/server/pipeline/index.js";
+import { persistSampleRun } from "../src/server/samplePersistence.js";
 
 interface ApiRequest {
   method?: string;
@@ -48,8 +53,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       return;
     }
 
-    const result = await createPipelineSample(parseRequestBody(req.body));
-    sendJson(res, 200, result);
+    const request = parsePipelineRequest(parseRequestBody(req.body));
+    const result = await createPipelineSample(request);
+    const saved = await persistSampleRun(request, result);
+    sendJson(res, 200, saved);
   } catch (error) {
     if (!(error instanceof PipelineError)) {
       console.error("Sample pipeline failed.", error);

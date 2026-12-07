@@ -1,5 +1,6 @@
 import { createMockPipelineResult } from "../../lib/mockPipeline.js";
 import { BRAND_CONFIG } from "../../config/brand.js";
+import { isIP } from "node:net";
 import {
   cleanDomain,
   executeTregDiscovery,
@@ -55,7 +56,14 @@ export function parsePipelineRequest(value: unknown): PipelineRequest {
   const input = value as Record<string, unknown>;
   const rawDomain = cleanText(input.domain ?? input.websiteUrl, "website", 253);
   const domain = rawDomain ? cleanDomain(rawDomain) : undefined;
-  if (domain && (!domain.includes(".") || !/^[a-z0-9.-]+$/i.test(domain))) {
+  if (
+    domain &&
+    (!domain.includes(".") ||
+      !/^[a-z0-9.-]+$/i.test(domain) ||
+      isIP(domain) !== 0 ||
+      domain === "localhost" ||
+      /\.(local|localhost|internal|test|invalid)$/i.test(domain))
+  ) {
     throw new PipelineError("Enter a valid website address.", 400);
   }
 
@@ -70,6 +78,15 @@ export function parsePipelineRequest(value: unknown): PipelineRequest {
   const location =
     cleanText(input.location ?? input.country, "target location", 120) ||
     DEFAULT_TARGET_LOCATION;
+  const sampleSessionToken = cleanText(input.sampleSessionToken, "sample session", 64);
+  if (
+    sampleSessionToken &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      sampleSessionToken
+    )
+  ) {
+    throw new PipelineError("Invalid sample session.", 400);
+  }
 
   const request: PipelineRequest = {
     domain,
@@ -77,6 +94,7 @@ export function parsePipelineRequest(value: unknown): PipelineRequest {
     targetAudience,
     location,
     niche,
+    sampleSessionToken,
   };
 
   if (!request.domain && (!request.businessDescription || !request.targetAudience)) {
@@ -91,7 +109,9 @@ export function parsePipelineRequest(value: unknown): PipelineRequest {
 function businessSummary(request: PipelineRequest, fallbackDomain?: string): string {
   if (request.businessDescription) return request.businessDescription;
   const domain = request.domain || fallbackDomain;
-  return domain ? `A business at ${domain}.` : "A business seeking new customers.";
+  return domain
+    ? `Reviewing the offer and services on ${domain}.`
+    : "Reviewing the offer you described.";
 }
 
 function icpSummary(request: PipelineRequest): string {
@@ -120,7 +140,11 @@ function makePitch(
   request: PipelineRequest
 ): string {
   const greeting = firstName ? `Hi ${firstName}` : "Hi there";
-  const offer = (request.businessDescription || nicheLabel(request.niche) || "our business service").slice(0, 100);
+  const offer = (
+    request.businessDescription ||
+    nicheLabel(request.niche) ||
+    (request.domain ? `the offer on ${request.domain}` : "the offer you described")
+  ).slice(0, 100);
   return `${greeting}, I noticed ${companyName} ${hookSignal.toLowerCase()} We help businesses like yours with ${offer}. Would you be open to a short chat?`;
 }
 
@@ -146,12 +170,15 @@ function mapTregResult(data: TregLookupResponse, request: PipelineRequest): Pipe
           ? "Work email available after review"
           : "No phone number found",
       hookSignal,
-      draftPitch: makePitch(
-        target.decision_maker?.split(/\s+/)[0] || "",
-        target.company_name,
-        hookSignal,
-        request
-      ),
+      fitReason: target.fit_reason || hookSignal,
+      draftPitch:
+        target.tailored_pitch ||
+        makePitch(
+          target.decision_maker?.split(/\s+/)[0] || "",
+          target.company_name,
+          hookSignal,
+          request
+        ),
       channel: "email-ready",
     };
   });
@@ -163,6 +190,7 @@ function mapTregResult(data: TregLookupResponse, request: PipelineRequest): Pipe
     engineUsed: "treg",
     status: "completed",
     workflowStep: 5,
+    sampleSessionToken: request.sampleSessionToken,
     businessSummary: data.company_enrichment.description || businessSummary(request),
     icpSummary: icpSummary(request),
     estimatedMatches: matches,
@@ -363,6 +391,8 @@ function resultFromExpleeContacts(
       status: "processing",
       workflowStep: 3,
       taskId,
+      sampleRunId: context.sampleRunId,
+      sampleSessionToken: context.request.sampleSessionToken,
       businessSummary: context.businessSummary,
       icpSummary: context.icpSummary,
       estimatedMatches: context.estimatedMatches,
@@ -408,6 +438,7 @@ function resultFromExpleeContacts(
           ? maskEmail(email)
           : "No phone number found",
       hookSignal,
+      fitReason: match?.fitReason || hookSignal,
       draftPitch: makePitch(decisionMaker.split(/\s+/)[0], companyName, hookSignal, context.request),
       channel: "email-ready",
     };
@@ -419,6 +450,8 @@ function resultFromExpleeContacts(
     engineUsed: "explee",
     status: "completed",
     workflowStep: 5,
+    sampleRunId: context.sampleRunId,
+    sampleSessionToken: context.request.sampleSessionToken,
     businessSummary: context.businessSummary,
     icpSummary: context.icpSummary,
     estimatedMatches,
@@ -594,6 +627,7 @@ export async function createPipelineSample(rawRequest: unknown): Promise<Pipelin
     status: "processing",
     workflowStep: 3,
     taskId: task.task_id,
+    sampleSessionToken: request.sampleSessionToken,
     businessSummary: summary,
     icpSummary: icp,
     estimatedMatches,
@@ -644,6 +678,11 @@ export async function getPipelineTaskStatus(
     estimatedMatches: Number.isFinite(Number(contextInput.estimatedMatches))
       ? Math.max(0, Math.min(Number(contextInput.estimatedMatches), 10000000))
       : 0,
+    sampleRunId:
+      typeof contextInput.sampleRunId === "string" &&
+      /^[0-9a-f-]{36}$/i.test(contextInput.sampleRunId)
+        ? contextInput.sampleRunId
+        : undefined,
   };
 
   const apiKey = getEnvironment("EXPLEE_API_KEY");

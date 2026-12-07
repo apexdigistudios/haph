@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto";
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
+import { getResearchCache, setResearchCache } from "./researchCache.js";
+
 /**
  * Treg (https://treg.to) Server-Side API Integration
  *
@@ -10,7 +15,7 @@
  *
  * Headers rule:
  *   - Uses `X-Treg-Token: <token>` (never `Authorization: Bearer` for REST `/call/` routes).
- *   - Uses `X-Treg-Route-Max-Cost: 0.05` to enforce per-call spending ceilings.
+ *   - Uses strict per-call route ceilings to constrain sample lookup costs.
  *
  * The server pipeline chooses this engine only when OUTREACH_ENGINE=treg and
  * TREG_TOKEN is present. Tokens are never read from Vite-prefixed variables.
@@ -59,6 +64,8 @@ export interface TregMatchedTarget {
   contact_channels: string[]; // e.g. ["Verified Work Email", "Direct Mobile / WhatsApp", "LinkedIn Profile"]
   treg_verified: boolean;
   why_they_buy: string;
+  fit_reason?: string;
+  tailored_pitch?: string;
 }
 
 export interface OutreachPreview {
@@ -644,7 +651,9 @@ type TregRecord = Record<string, unknown>;
 
 interface TregEndpointResult {
   body: TregRecord;
+  raw: unknown;
   costMicro: number;
+  servedBy?: string;
 }
 
 function tregRecord(value: unknown): TregRecord {
@@ -699,13 +708,14 @@ function tregCountryCode(location: string): string | undefined {
 async function callTregEndpoint(
   endpointId: string,
   token: string,
-  body: TregRecord
+  body: unknown,
+  maxCostUsd = "0.01"
 ): Promise<TregEndpointResult> {
   const organization =
     typeof process !== "undefined" ? process.env?.TREG_ORG?.trim() : undefined;
   const headers: Record<string, string> = {
     "X-Treg-Token": token,
-    "X-Treg-Route-Max-Cost": "0.05",
+    "X-Treg-Route-Max-Cost": maxCostUsd,
     "Content-Type": "application/json",
   };
   if (organization) headers["X-Treg-Org"] = organization;
@@ -728,7 +738,9 @@ async function callTregEndpoint(
   }
   return {
     body: tregRecord(payload),
+    raw: payload,
     costMicro: Number(response.headers.get("X-Treg-Cost-Micro")) || 0,
+    servedBy: response.headers.get("X-Treg-Served-By") || undefined,
   };
 }
 
@@ -769,12 +781,17 @@ async function findTregDecisionMaker(
     tregText(company.domain, company.website_domain, company.company_domain)
   );
   const query = `Founder, owner, headmaster, director, or manager at ${companyName}`;
-  const peopleResult = await callTregEndpoint("treg.people.search", token, {
-    ...(domain ? { company_domain: domain } : {}),
-    q: query,
-    ...(location ? { location } : {}),
-    limit: 3,
-  });
+  const peopleResult = await callTregEndpoint(
+    "treg.people.search",
+    token,
+    {
+      ...(domain ? { company_domain: domain } : {}),
+      q: query,
+      ...(location ? { location } : {}),
+      limit: 1,
+    },
+    "0.01"
+  );
   onCost(peopleResult.costMicro);
   const people = tregOutput(peopleResult.body).people;
   const first = Array.isArray(people) ? people[0] : undefined;
@@ -790,10 +807,12 @@ async function findTregDecisionMaker(
   if (existingPhone || !domain || !name) return person;
 
   try {
-    const phoneResult = await callTregEndpoint("treg.people.phone.find", token, {
-      domain,
-      full_name: name,
-    });
+    const phoneResult = await callTregEndpoint(
+      "treg.people.phone.find",
+      token,
+      { domain, full_name: name },
+      "0.01"
+    );
     onCost(phoneResult.costMicro);
     const phoneOutput = tregOutput(phoneResult.body);
     const phoneNumber = firstTregPhone(phoneOutput, phoneResult.body);
@@ -808,6 +827,538 @@ function estimateLiveReplies(matches: number): number {
   return Math.round(matches * 0.27);
 }
 
+interface WebsiteResearch {
+  title: string;
+  description: string;
+  headings: string[];
+  text: string;
+  provider: string;
+}
+
+interface CachedLeadSearch {
+  targets: TregMatchedTarget[];
+  count: number;
+  providers: string[];
+}
+
+interface AiLeadCopy {
+  fitReason: string;
+  tailoredPitch: string;
+}
+
+function hashKey(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function decodeWebsiteResearch(value: unknown): WebsiteResearch | undefined {
+  const row = tregRecord(value);
+  if (typeof row.text !== "string") return undefined;
+  return {
+    title: tregText(row.title),
+    description: tregText(row.description),
+    headings: Array.isArray(row.headings)
+      ? row.headings.filter((heading): heading is string => typeof heading === "string")
+      : [],
+    text: row.text,
+    provider: tregText(row.provider) || "cached",
+  };
+}
+
+function isMatchedTarget(value: unknown): value is TregMatchedTarget {
+  const row = tregRecord(value);
+  return (
+    typeof row.id === "string" &&
+    typeof row.company_name === "string" &&
+    typeof row.domain === "string" &&
+    typeof row.country === "string" &&
+    typeof row.industry === "string" &&
+    typeof row.decision_maker === "string" &&
+    typeof row.title === "string" &&
+    typeof row.fit_score === "number" &&
+    Array.isArray(row.contact_channels) &&
+    typeof row.treg_verified === "boolean" &&
+    typeof row.why_they_buy === "string"
+  );
+}
+
+function decodeLeadSearch(value: unknown): CachedLeadSearch | undefined {
+  const row = tregRecord(value);
+  if (!Array.isArray(row.targets)) return undefined;
+  const targets = row.targets.filter(isMatchedTarget);
+  return {
+    targets,
+    count: Number.isFinite(Number(row.count)) ? Number(row.count) : targets.length,
+    providers: Array.isArray(row.providers)
+      ? row.providers.filter((provider): provider is string => typeof provider === "string")
+      : [],
+  };
+}
+
+function htmlEntityText(value: string): string {
+  return value
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;|&#34;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#(\d+);/g, (_match, code: string) => {
+      const codePoint = Number(code);
+      return Number.isInteger(codePoint) && codePoint <= 0x10ffff
+        ? String.fromCodePoint(codePoint)
+        : " ";
+    });
+}
+
+function plainText(value: string): string {
+  return htmlEntityText(
+    value
+      .replace(/<(script|style|svg|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function htmlResearch(html: string, provider: string): WebsiteResearch {
+  const title = plainText(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "");
+  const description =
+    plainText(
+      html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)/i)?.[1] ||
+        html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i)?.[1] ||
+        ""
+    ).slice(0, 500);
+  const headings = Array.from(
+    html.matchAll(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/gi),
+    (match) => plainText(match[1] || "")
+  )
+    .filter(Boolean)
+    .slice(0, 8);
+  const text = plainText(html).slice(0, 6000);
+  return { title, description, headings, text, provider };
+}
+
+function crawlResearch(result: TregEndpointResult): WebsiteResearch {
+  const output = tregOutput(result.body);
+  const pages = Array.isArray(output.pages) ? output.pages : [];
+  const pageRecords = pages.map(tregRecord);
+  const first = pageRecords[0] || {};
+  const metadata = tregRecord(first.metadata ?? first.meta);
+  const title = tregText(first.title, metadata.title);
+  const description = tregText(
+    first.description,
+    metadata.description,
+    first.meta_description
+  ).slice(0, 500);
+  const headings = Array.isArray(first.headings)
+    ? first.headings
+        .map((heading) => (typeof heading === "string" ? plainText(heading) : ""))
+        .filter(Boolean)
+        .slice(0, 8)
+    : [];
+  const text = pageRecords
+    .map((page) =>
+      tregText(page.markdown, page.content, page.text, page.body, page.html)
+    )
+    .filter(Boolean)
+    .map(plainText)
+    .join(" ")
+    .slice(0, 6000);
+  return {
+    title,
+    description,
+    headings,
+    text,
+    provider: result.servedBy || "treg.web.crawl",
+  };
+}
+
+function isPublicIpv4(address: string): boolean {
+  if (isIP(address) !== 4) return false;
+  const octets = address.split(".").map(Number);
+  if (octets.length !== 4 || octets.some((part) => part < 0 || part > 255)) return false;
+  const [a, b] = octets;
+  return !(
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    a >= 224 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 192 && b === 0) ||
+    (a === 198 && (b === 18 || b === 19 || b === 51)) ||
+    (a === 203 && b === 0)
+  );
+}
+
+function isPublicIpv6(address: string): boolean {
+  const normalized = address.toLowerCase();
+  const first = normalized.split(":")[0];
+  return (
+    !normalized.startsWith("2001:db8:") &&
+    (first.startsWith("2") || first.startsWith("3"))
+  );
+}
+
+async function isPublicHost(hostname: string): Promise<boolean> {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    !host ||
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return false;
+  }
+  const ipVersion = isIP(host);
+  if (ipVersion === 4) return isPublicIpv4(host);
+  if (ipVersion === 6) return isPublicIpv6(host);
+  try {
+    const addresses = await lookup(host, { all: true, verbatim: true });
+    return (
+      addresses.length > 0 &&
+      addresses.every((entry) =>
+        entry.family === 4 ? isPublicIpv4(entry.address) : isPublicIpv6(entry.address)
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function readHtmlLimited(response: Response): Promise<string> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  while (bytes < 500_000) {
+    const { done, value } = await reader.read();
+    if (done || !value) break;
+    const remaining = 500_000 - bytes;
+    const chunk = value.subarray(0, remaining);
+    bytes += chunk.byteLength;
+    text += decoder.decode(chunk, { stream: true });
+    if (chunk.byteLength < value.byteLength) {
+      await reader.cancel();
+      break;
+    }
+  }
+  return text + decoder.decode();
+}
+
+async function fetchPublicHtml(startUrl: string): Promise<string> {
+  let current = new URL(startUrl);
+  for (let redirect = 0; redirect <= 3; redirect += 1) {
+    if (
+      (current.protocol !== "https:" && current.protocol !== "http:") ||
+      current.username ||
+      current.password ||
+      (current.port && current.port !== "80" && current.port !== "443") ||
+      !(await isPublicHost(current.hostname))
+    ) {
+      throw new Error("The requested website is not a public web address.");
+    }
+
+    const response = await fetch(current, {
+      redirect: "manual",
+      headers: { Accept: "text/html,application/xhtml+xml" },
+      signal: AbortSignal.timeout(6000),
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("location");
+      if (!location || redirect === 3) throw new Error("The website redirected too many times.");
+      current = new URL(location, current);
+      continue;
+    }
+    if (!response.ok || !/text\/html|application\/xhtml\+xml/i.test(response.headers.get("content-type") || "")) {
+      throw new Error("The website did not return readable HTML.");
+    }
+    return readHtmlLimited(response);
+  }
+  throw new Error("The website could not be read.");
+}
+
+function siteOfferSummary(site: WebsiteResearch | undefined): string {
+  if (!site) return "";
+  const summary = [
+    site.description,
+    ...site.headings.slice(0, 3),
+    site.text.slice(0, 420),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return summary.length >= 60 ? summary.slice(0, 700) : "";
+}
+
+async function researchWebsite(
+  domain: string,
+  token: string,
+  onCost: (costMicro: number) => void
+): Promise<WebsiteResearch | undefined> {
+  const url = `https://${domain}`;
+  const key = hashKey(`website:${url.toLowerCase()}`);
+  const cached = await getResearchCache("scraper_cache", key, decodeWebsiteResearch);
+  if (cached) return cached.text.length >= 60 ? cached : undefined;
+
+  let research: WebsiteResearch | undefined;
+  try {
+    const result = await callTregEndpoint("treg.web.crawl", token, { url, limit: 1 }, "0.01");
+    onCost(result.costMicro);
+    const crawled = crawlResearch(result);
+    if (crawled.text.length >= 60) research = crawled;
+  } catch (error) {
+    console.warn("Website crawling was unavailable; trying a safe HTML fallback.", error);
+  }
+
+  if (!research) {
+    try {
+      const html = await fetchPublicHtml(url);
+      const fallback = htmlResearch(html, "server-html-fallback");
+      if (fallback.text.length >= 60) research = fallback;
+    } catch (error) {
+      console.warn("The website HTML fallback could not read this public site.", error);
+    }
+  }
+
+  const result = research || {
+    title: "",
+    description: "",
+    headings: [],
+    text: "",
+    provider: "unavailable",
+  };
+  await setResearchCache(
+    "scraper_cache",
+    key,
+    result,
+    {
+      sourceUrl: url,
+      provider: result.provider,
+      extractedText: result.text,
+    },
+    result.text ? 7 * 24 * 60 * 60 * 1000 : 60 * 60 * 1000
+  );
+  return result.text.length >= 60 ? result : undefined;
+}
+
+function resultRows(output: TregRecord, ...keys: string[]): TregRecord[] {
+  for (const key of keys) {
+    const rows = output[key];
+    if (Array.isArray(rows)) return rows.map(companyRow);
+  }
+  return [];
+}
+
+function mapPlaceToCompany(place: TregRecord): TregRecord {
+  const website = tregText(place.website, place.url, place.website_url);
+  const title = tregText(place.title, place.name, place.business_name);
+  return {
+    ...place,
+    name: title,
+    domain: cleanDomain(website),
+    website,
+    phone_number: tregText(place.phone, place.phone_number, place.telephone),
+    country: tregText(place.country, place.address),
+    industry: tregText(place.category, place.type, place.industry),
+    description: tregText(place.description, place.category, place.type),
+  };
+}
+
+function isEnterpriseMismatch(company: TregRecord, allowEnterprise: boolean): boolean {
+  if (allowEnterprise) return false;
+  const name = tregText(company.name, company.company_name).toLowerCase();
+  const giants = /\b(ibm|microsoft|google|alphabet|amazon|oracle|salesforce|accenture|deloitte|sap|cisco|meta|apple|walmart|tesla)\b/;
+  if (giants.test(name)) return true;
+  const size = tregText(company.employee_range, company.employee_count, company.size);
+  const employeeCounts = size.match(/\d[\d,]*/g)?.map((part) => Number(part.replace(/,/g, ""))) || [];
+  return employeeCounts.some((count) => count >= 1000);
+}
+
+function companyMatches(
+  companies: TregRecord[],
+  places: TregRecord[],
+  targetAudience: string
+): TregRecord[] {
+  const allowEnterprise = /\b(enterprise|fortune\s*500|global corporations?|large corporations?)\b/i.test(
+    targetAudience
+  );
+  const unique = new Map<string, TregRecord>();
+  for (const company of [...places.map(mapPlaceToCompany), ...companies]) {
+    if (isEnterpriseMismatch(company, allowEnterprise)) continue;
+    const name = tregText(company.name, company.company_name, company.domain);
+    if (!name) continue;
+    const domain = cleanDomain(
+      tregText(company.domain, company.website_domain, company.company_domain)
+    );
+    const key = domain || name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (!unique.has(key)) unique.set(key, company);
+  }
+  return [...unique.values()].slice(0, LIVE_TARGET_LIMIT);
+}
+
+function extractPhoneFromText(value: string): string | undefined {
+  const candidates = value.match(/(?:\+\d[\d\s().-]{5,}\d|\b\d[\d\s().-]{6,}\d\b)/g) || [];
+  return candidates
+    .map((candidate) => candidate.trim())
+    .find((candidate) => {
+      const digits = candidate.replace(/\D/g, "");
+      return digits.length >= 8 && digits.length <= 15;
+    });
+}
+
+async function findWebsitePhone(
+  domain: string,
+  token: string,
+  onCost: (costMicro: number) => void
+): Promise<string | undefined> {
+  if (!domain) return undefined;
+  const url = `https://${domain}/contact`;
+  const key = hashKey(`contact:${url.toLowerCase()}`);
+  const cached = await getResearchCache("scraper_cache", key, decodeWebsiteResearch);
+  if (cached) return extractPhoneFromText(cached.text);
+
+  try {
+    const result = await callTregEndpoint("treg.web.crawl", token, { url, limit: 1 }, "0.005");
+    onCost(result.costMicro);
+    const research = crawlResearch(result);
+    await setResearchCache(
+      "scraper_cache",
+      key,
+      research,
+      { sourceUrl: url, provider: research.provider, extractedText: research.text },
+      7 * 24 * 60 * 60 * 1000
+    );
+    return extractPhoneFromText(research.text);
+  } catch (error) {
+    console.warn("A prospect contact page could not be checked for a phone number.", error);
+    return undefined;
+  }
+}
+
+function findAiText(value: unknown, depth = 0): string {
+  if (depth > 8 || value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const result = findAiText(item, depth + 1);
+      if (result) return result;
+    }
+    return "";
+  }
+  const record = tregRecord(value);
+  for (const key of ["text", "content", "message", "sections", "items", "result", "tasks", "output"]) {
+    const result = findAiText(record[key], depth + 1);
+    if (result) return result;
+  }
+  return "";
+}
+
+function parseAiLeadCopy(value: unknown): AiLeadCopy | undefined {
+  const text = findAiText(value).trim().replace(/^```(?:json)?\s*|\s*```$/gi, "");
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const record = tregRecord(parsed);
+    const fitReason = tregText(record.fitReason);
+    const tailoredPitch = tregText(record.tailoredPitch);
+    return fitReason && tailoredPitch ? { fitReason, tailoredPitch } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function fallbackLeadCopy(
+  companyName: string,
+  decisionMaker: string,
+  signal: string,
+  offer: string
+): AiLeadCopy {
+  const firstName = decisionMaker.split(/\s+/)[0];
+  const fitReason = signal.slice(0, 220);
+  const pitch = offer.trim().slice(0, 100) || "your service";
+  const tailoredPitch = `Hi ${firstName && firstName !== "Decision" ? firstName : "there"}, I saw that ${companyName} ${signal.toLowerCase()} We help businesses with ${pitch}. Would a short conversation be useful?`;
+  return { fitReason, tailoredPitch };
+}
+
+async function createAiLeadCopy(
+  target: TregMatchedTarget,
+  businessSummary: string,
+  targetAudience: string,
+  token: string,
+  onCost: (costMicro: number) => void
+): Promise<AiLeadCopy> {
+  const businessHash = hashKey(`${businessSummary}|${targetAudience}`);
+  const leadHash = hashKey(
+    `${target.company_name}|${target.industry}|${target.why_they_buy}|${target.decision_maker}`
+  );
+  const cacheKey = hashKey(`fit:${businessHash}:${leadHash}`);
+  const cached = await getResearchCache("ai_fit_cache", cacheKey, (value) => {
+    const record = tregRecord(value);
+    const fitReason = tregText(record.fitReason);
+    const tailoredPitch = tregText(record.tailoredPitch);
+    return fitReason && tailoredPitch ? { fitReason, tailoredPitch } : undefined;
+  });
+  if (cached) return cached;
+
+  const fallback = fallbackLeadCopy(
+    target.company_name,
+    target.decision_maker,
+    target.why_they_buy,
+    businessSummary
+  );
+  const prompt = [
+    "Return JSON only: {\"fitReason\":\"...\",\"tailoredPitch\":\"...\"}.",
+    `Offer: ${businessSummary.slice(0, 130)}`,
+    `Target buyers: ${targetAudience.slice(0, 80)}`,
+    `Company: ${target.company_name}; industry: ${target.industry}; facts: ${target.why_they_buy.slice(0, 120)}`,
+    `Contact: ${target.decision_maker}, ${target.title}.`,
+    "Explain specific buyer fit and write a polite 6th-grade pitch under 45 words. Do not invent facts.",
+  ]
+    .join(" ")
+    .slice(0, 500);
+
+  try {
+    const result = await callTregEndpoint(
+      "dataforseo.x.ai-optimization-perplexity-llm-responses-live",
+      token,
+      [
+        {
+          system_message:
+            "Write concise, plain-language B2B copy using only supplied evidence. Return valid JSON with fitReason and tailoredPitch.",
+          user_prompt: prompt,
+          model_name: "sonar",
+          max_output_tokens: 180,
+          temperature: 0.2,
+        },
+      ],
+      "0.01"
+    );
+    onCost(result.costMicro);
+    const generated = parseAiLeadCopy(result.raw);
+    const copy = generated || fallback;
+    await setResearchCache(
+      "ai_fit_cache",
+      cacheKey,
+      copy,
+      {
+        businessHash,
+        leadHash,
+        fitReason: copy.fitReason,
+        tailoredPitch: copy.tailoredPitch,
+      }
+    );
+    return copy;
+  } catch (error) {
+    console.warn("AI lead-fit copy was unavailable; using evidence-based fallback copy.", error);
+    return fallback;
+  }
+}
+
 export async function executeTregDiscovery(
   req: TregLookupRequest,
   accessToken: string
@@ -815,76 +1366,113 @@ export async function executeTregDiscovery(
   const token = accessToken.trim();
   if (!token) throw new Error("Server-side Treg authentication is not configured.");
 
-  const cacheKey = buildCacheKey(req);
-  const cached = cacheStore.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-    return { ...cached.data, cache_hit: true };
-  }
-
   const businessDescription = req.businessDescription?.trim() || req.description?.trim() || "";
   const targetAudience = req.targetAudience?.trim() || req.niche?.trim() || "";
   const location = req.location?.trim() || req.country?.trim() || DEFAULT_TARGET_LOCATION;
-  const nicheKey = (req.niche || "").toLowerCase();
-  const profile =
-    NICHE_PROFILES[nicheKey] ||
-    (nicheKey.includes("agency")
-      ? NICHE_PROFILES.agencies
-      : nicheKey.includes("it") || nicheKey.includes("software") || nicheKey.includes("saas")
-        ? NICHE_PROFILES.it
-        : nicheKey.includes("recruit") || nicheKey.includes("staff")
-          ? NICHE_PROFILES.recruitment
-          : nicheKey.includes("real") || nicheKey.includes("estate") || nicheKey.includes("logistics")
-            ? NICHE_PROFILES.realestate
-            : NICHE_PROFILES.wholesale);
-
   let creditsUsed = 0;
-  let companyEnrichment: TregRecord = {};
   const domain = req.domain ? cleanDomain(req.domain) : "";
+  let websiteResearch: WebsiteResearch | undefined;
 
   if (domain) {
-    try {
-      const enriched = await callTregEndpoint("treg.companies.enrich", token, { domain });
-      creditsUsed += enriched.costMicro;
-      const output = tregOutput(enriched.body);
-      companyEnrichment = tregRecord(output.company ?? output.enrichment ?? output);
-    } catch (error) {
-      console.warn("Website enrichment was unavailable; continuing with the supplied details.", error);
-    }
+    websiteResearch = await researchWebsite(domain, token, (costMicro) => {
+      creditsUsed += costMicro;
+    });
   }
 
-  const enrichedDescription = tregText(
-    companyEnrichment.description,
-    companyEnrichment.summary,
-    companyEnrichment.industry
-  );
+  const siteSummary = siteOfferSummary(websiteResearch);
+  const businessSummary =
+    businessDescription ||
+    siteSummary ||
+    (domain
+      ? `We could not read enough website content from ${domain} to identify the offer.`
+      : "Business offer details were not available.");
   const searchQuery = [
-    businessDescription || enrichedDescription || (domain ? `Business at ${domain}` : ""),
+    businessDescription,
+    siteSummary,
     targetAudience,
     location,
   ]
     .filter(Boolean)
     .join(". ");
-  if (!searchQuery) throw new Error("A business offer or target audience is required.");
+  const searchKey = hashKey(
+    `leads:${buildCacheKey({
+      ...req,
+      businessDescription: businessDescription || siteSummary,
+      targetAudience,
+      location,
+    })}`
+  );
+  let cachedSearch = await getResearchCache("lead_search_cache", searchKey, decodeLeadSearch);
+  const leadCacheHit = Boolean(cachedSearch);
+  const usedProviders: string[] = cachedSearch?.providers || [];
 
-  const companyResult = await callTregEndpoint("treg.companies.search", token, {
-    q: searchQuery,
-    ...(tregCountryCode(location) ? { country: tregCountryCode(location) } : {}),
-    limit: LIVE_TARGET_LIMIT,
-  });
-  creditsUsed += companyResult.costMicro;
-  const companyOutput = tregOutput(companyResult.body);
-  const companies = Array.isArray(companyOutput.companies)
-    ? companyOutput.companies.slice(0, LIVE_TARGET_LIMIT).map(companyRow)
-    : [];
+  let candidates: TregRecord[] = [];
+  let matches = cachedSearch?.count || 0;
+  if (!cachedSearch) {
+    const mapQuery = `${targetAudience || businessDescription || siteSummary || "local businesses"} in ${location}`.slice(
+      0,
+      300
+    );
+    const [companySettled, mapsSettled] = await Promise.allSettled([
+      callTregEndpoint(
+        "treg.companies.search",
+        token,
+        {
+          q: searchQuery.slice(0, 500),
+          ...(tregCountryCode(location) ? { country: tregCountryCode(location) } : {}),
+          limit: LIVE_TARGET_LIMIT,
+        },
+        "0.02"
+      ),
+      callTregEndpoint(
+        "treg.google.serp.maps",
+        token,
+        {
+          q: mapQuery,
+          ...(tregCountryCode(location) ? { country: tregCountryCode(location) } : {}),
+        },
+        "0.02"
+      ),
+    ]);
 
-  const targets = await Promise.all(
-    companies.map(async (company, index): Promise<TregMatchedTarget> => {
+    let companyOutput: TregRecord = {};
+    let mapsOutput: TregRecord = {};
+    let companyCount = 0;
+    let mapsCount = 0;
+    let companies: TregRecord[] = [];
+    let places: TregRecord[] = [];
+
+    if (companySettled.status === "fulfilled") {
+      creditsUsed += companySettled.value.costMicro;
+      companyOutput = tregOutput(companySettled.value.body);
+      companies = resultRows(companyOutput, "companies", "items", "results");
+      companyCount = Number(companyOutput.count) || companies.length;
+      usedProviders.push("company search");
+    } else {
+      console.warn("B2B company search was unavailable.", companySettled.reason);
+    }
+
+    if (mapsSettled.status === "fulfilled") {
+      creditsUsed += mapsSettled.value.costMicro;
+      mapsOutput = tregOutput(mapsSettled.value.body);
+      places = resultRows(mapsOutput, "places", "results", "items");
+      mapsCount = Number(mapsOutput.count) || places.length;
+      usedProviders.push("Google Maps");
+    } else {
+      console.warn("Local business search was unavailable.", mapsSettled.reason);
+    }
+
+    candidates = companyMatches(companies, places, targetAudience);
+    matches = Math.max(companyCount, mapsCount, candidates.length);
+
+    const targets = await Promise.all(
+      candidates.map(async (company, index): Promise<TregMatchedTarget> => {
       const companyName =
         tregText(company.name, company.company_name, company.domain) || "Matched business";
       const companyDomain = cleanDomain(
         tregText(company.domain, company.website_domain, company.company_domain)
       );
-      const businessPhone = tregPhone(company, tregRecord(company.contact));
+      let businessPhone = tregPhone(company, tregRecord(company.contact));
       let person: TregRecord = {};
       try {
         person = await findTregDecisionMaker(
@@ -906,11 +1494,33 @@ export async function executeTregDiscovery(
         [person.first_name, person.last_name].filter(Boolean).join(" ")
       );
       const decisionMakerPhone = tregPhone(person, tregRecord(person.contact));
-      const phoneNumber = decisionMakerPhone || businessPhone;
+      let phoneNumber = decisionMakerPhone || businessPhone;
+      let phoneType = decisionMakerPhone
+        ? ("decision-maker" as const)
+        : businessPhone
+          ? ("business" as const)
+          : undefined;
+      if (!phoneNumber && companyDomain) {
+        businessPhone = await findWebsitePhone(companyDomain, token, (costMicro) => {
+          creditsUsed += costMicro;
+        });
+        phoneNumber = businessPhone;
+        phoneType = businessPhone ? "business" : undefined;
+      }
       const country = tregText(company.country, company.location, location);
-      const industry = tregText(company.industry, company.category, targetAudience, profile.industry);
-      const phoneType = decisionMakerPhone ? "decision-maker" : businessPhone ? "business" : undefined;
-      const contactChannels = phoneNumber ? ["Phone number"] : [];
+      const industry = tregText(company.industry, company.category, targetAudience, "Local business");
+      const companyEvidence = tregText(
+        company.description,
+        company.summary,
+        company.category,
+        company.industry
+      );
+      const whyTheyBuy =
+        companyEvidence ||
+        `This business matches the ${targetAudience || "target buyer"} profile in ${country}.`;
+      const contactChannels = phoneNumber
+        ? [phoneType === "decision-maker" ? "Decision-maker phone (unverified)" : "Business phone (unverified)"]
+        : [];
 
       return {
         id: `treg_live_${index + 1}`,
@@ -925,40 +1535,73 @@ export async function executeTregDiscovery(
         fit_score: Number(company.fit_score) || 0,
         contact_channels: contactChannels,
         treg_verified: false,
-        why_they_buy:
-          tregText(company.description, company.summary) ||
-          `Matches the target buyer profile in ${location}.`,
+        why_they_buy: whyTheyBuy,
       };
-    })
-  );
+      })
+    );
+
+    const enrichedTargets = await Promise.all(
+      targets.map(async (target) => {
+        const copy = await createAiLeadCopy(
+          target,
+          businessSummary,
+          targetAudience,
+          token,
+          (costMicro) => {
+            creditsUsed += costMicro;
+          }
+        );
+        return {
+          ...target,
+          fit_reason: copy.fitReason,
+          tailored_pitch: copy.tailoredPitch,
+        };
+      })
+    );
+    cachedSearch = { targets: enrichedTargets, count: matches, providers: usedProviders };
+    await setResearchCache(
+      "lead_search_cache",
+      searchKey,
+      cachedSearch,
+      {
+        querySummary: searchQuery.slice(0, 500),
+        locationScope: location,
+        providers: usedProviders,
+        totalMatches: matches,
+      }
+    );
+  }
+
+  const targets = cachedSearch.targets.slice(0, LIVE_TARGET_LIMIT);
 
   const primaryTarget = targets[0];
-  const businessName =
-    tregText(companyEnrichment.name, companyEnrichment.company_name) ||
-    (domain ? brandFromDomain(domain) : "Your Business");
-  const offer = businessDescription || enrichedDescription || "your offer";
+  const businessName = domain ? brandFromDomain(domain) : "Your Business";
+  const offer = businessDescription || siteSummary || "the offer you described";
   const outreachBody = primaryTarget
-    ? `Hi ${primaryTarget.decision_maker.split(/\s+/)[0]}, I noticed ${primaryTarget.company_name} ${primaryTarget.why_they_buy.toLowerCase()} We help businesses like yours with ${offer}. Would you be open to a short chat?`
+    ? primaryTarget.tailored_pitch ||
+      fallbackLeadCopy(
+        primaryTarget.company_name,
+        primaryTarget.decision_maker,
+        primaryTarget.why_they_buy,
+        offer
+      ).tailoredPitch
     : `We help ${targetAudience || "businesses in your target market"} with ${offer}. No matching businesses were returned for ${location}.`;
-  const matchCount = Number(companyOutput.count);
-  const matches = Number.isFinite(matchCount) && matchCount >= 0 ? matchCount : companies.length;
   const replies = estimateLiveReplies(matches);
 
   const responseData: TregLookupResponse = {
     ok: true,
     mock_mode: false,
     source_endpoint: "https://treg.to/call/treg.companies.search",
-    cache_hit: false,
+    cache_hit: leadCacheHit,
     credits_used_micro: creditsUsed,
     company_enrichment: {
       domain: domain || "",
       name: businessName,
-      industry:
-        tregText(companyEnrichment.industry, targetAudience, profile.industry) || "Target market",
+      industry: targetAudience || "Target market",
       country: location,
-      description: businessDescription || enrichedDescription || profile.description,
-      employee_range: tregText(companyEnrichment.employee_range, companyEnrichment.size),
-      confidence: Number(companyEnrichment.confidence) || 0,
+      description: businessSummary,
+      employee_range: "",
+      confidence: siteSummary || businessDescription ? 90 : 0,
     },
     matched_targets: targets,
     outreach_preview: {
@@ -985,6 +1628,5 @@ export async function executeTregDiscovery(
     },
   };
 
-  cacheStore.set(cacheKey, { timestamp: Date.now(), data: responseData });
   return responseData;
 }

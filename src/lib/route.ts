@@ -10,7 +10,9 @@ export type Route =
   | { name: "home" }
   | { name: "terms" }
   | { name: "privacy" }
-  | { name: "sample"; slug: string };
+  | { name: "sample"; slug: string }
+  | { name: "auth"; sampleRunId: string; sampleSlug: string }
+  | { name: "campaign"; sampleRunId: string };
 
 export function normalizePath(raw: string): string {
   const trimmed = (raw || "/").trim();
@@ -34,6 +36,20 @@ export function parseRoute(location = window.location): Route {
   if (path === "/privacy") return { name: "privacy" };
   if (path === "/sample-preview") return { name: "sample", slug: "" };
 
+  const authMatch = path.match(/^\/auth\/([^/]+)\/([^/]+)$/);
+  if (authMatch) {
+    return {
+      name: "auth",
+      sampleRunId: decodeURIComponent(authMatch[1]),
+      sampleSlug: decodeURIComponent(authMatch[2]),
+    };
+  }
+
+  const campaignMatch = path.match(/^\/campaign\/([^/]+)$/);
+  if (campaignMatch) {
+    return { name: "campaign", sampleRunId: decodeURIComponent(campaignMatch[1]) };
+  }
+
   const sampleMatch = path.match(/^\/sample\/(.+)$/);
   if (sampleMatch) {
     try {
@@ -55,6 +71,10 @@ export function routeTo(route: Route, options?: { keepHash?: string }): string {
       return `/privacy${suffix}`;
     case "sample":
       return route.slug ? `#/sample/${encodeURIComponent(route.slug)}` : "#sample-preview";
+    case "auth":
+      return `#/auth/${encodeURIComponent(route.sampleRunId)}/${encodeURIComponent(route.sampleSlug)}`;
+    case "campaign":
+      return `#/campaign/${encodeURIComponent(route.sampleRunId)}`;
     default:
       return `/${suffix}`;
   }

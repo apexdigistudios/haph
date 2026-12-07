@@ -1,6 +1,7 @@
 import AnimatedList, { type AnimatedListEntry } from "./AnimatedList";
 import BlurText from "./BlurText";
 import CountUp from "./CountUp";
+import ShinyText from "./ShinyText";
 import { Step, default as Stepper } from "./Stepper";
 import type { SampleLead } from "../server/pipeline/types";
 
@@ -9,6 +10,7 @@ interface WorkflowProgressProps {
   leads?: SampleLead[];
   matchCount?: number;
   showLeads?: boolean;
+  unlocked?: boolean;
 }
 
 const WORKFLOW_STEPS = [
@@ -23,16 +25,22 @@ function telephoneHref(value: string): string | undefined {
   return `tel:${value.replace(/[^\d+]/g, "")}`;
 }
 
-function LeadPreview({ lead }: { lead: SampleLead }) {
-  const phoneHref = lead.phoneNumber ? telephoneHref(lead.phoneNumber) : undefined;
+function LeadPreview({ lead, unlocked }: { lead: SampleLead; unlocked: boolean }) {
+  const phoneHref = unlocked && lead.phoneNumber ? telephoneHref(lead.phoneNumber) : undefined;
 
   return (
     <article className="w-full min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="min-w-0">
         <h3 className="break-words text-[15px] font-semibold text-ink">{lead.companyName}</h3>
-        <p className="mt-1 break-words text-[13px] leading-relaxed text-muted">
-          {lead.decisionMaker} · {lead.role}
-        </p>
+        <p className="mt-1 break-words text-[13px] leading-relaxed text-muted">{lead.role}</p>
+        {lead.decisionMaker && (
+          <p
+            aria-hidden={!unlocked}
+            className={`mt-1 break-words text-[12px] leading-relaxed text-muted-2 ${unlocked ? "" : "select-none blur-sm"}`}
+          >
+            {lead.decisionMaker}
+          </p>
+        )}
         <p className="mt-1 text-[12px] leading-relaxed text-muted-2">{lead.location}</p>
       </div>
 
@@ -46,11 +54,17 @@ function LeadPreview({ lead }: { lead: SampleLead }) {
               <a className="break-all text-[14px] font-semibold text-ink underline underline-offset-2" href={phoneHref}>
                 {lead.phoneNumber}
               </a>
-            ) : (
+            ) : unlocked ? (
               <p className="break-all text-[14px] font-semibold text-ink">{lead.phoneNumber}</p>
+            ) : (
+              <p aria-hidden="true" className="select-none break-all text-[14px] font-semibold text-ink blur-sm">
+                {lead.phoneNumber}
+              </p>
             )}
             <p className="mt-1 text-[11px] leading-relaxed text-muted-2">
-              Verify that the number belongs to this person before outreach.
+              {unlocked
+                ? "This number is unverified. Confirm it belongs to this person before outreach."
+                : "Sign in and continue to view full contact details."}
             </p>
           </div>
         ) : (
@@ -59,10 +73,24 @@ function LeadPreview({ lead }: { lead: SampleLead }) {
       </div>
 
       <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">Tailored pitch</p>
-        <p className="mt-1.5 whitespace-pre-line break-words text-[13px] leading-relaxed text-ink">
-          {lead.draftPitch}
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">Why this buyer fits</p>
+        <p className="mt-1.5 break-words text-[13px] leading-relaxed text-ink">
+          {lead.fitReason || lead.hookSignal}
         </p>
+        <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-2">Preview hook</p>
+        <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-relaxed text-muted">
+          {lead.hookSignal.slice(0, 140)}
+        </p>
+        <div className="mt-3 border-t border-slate-200 pt-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">Tailored pitch</p>
+          <p
+            aria-hidden={!unlocked}
+            className={`mt-1.5 whitespace-pre-line break-words text-[13px] leading-relaxed text-ink ${unlocked ? "" : "select-none blur-sm"}`}
+          >
+            {lead.draftPitch}
+          </p>
+          {!unlocked && <p className="mt-1 text-[11px] text-muted-2">Full message available after sign-in.</p>}
+        </div>
       </div>
     </article>
   );
@@ -73,6 +101,7 @@ export function WorkflowProgress({
   leads = [],
   matchCount = 0,
   showLeads = false,
+  unlocked = false,
 }: WorkflowProgressProps) {
   const currentStep = Math.max(1, Math.min(5, step));
   const phoneCount = leads.filter(
@@ -85,8 +114,8 @@ export function WorkflowProgress({
   const items: AnimatedListEntry[] = leads.map((lead) => ({
     id: lead.id,
     title: lead.companyName,
-    description: `${lead.decisionMaker} · ${lead.role}`,
-    meta: lead.phoneNumber || "Phone unavailable",
+    description: lead.role,
+    meta: unlocked && lead.phoneNumber ? lead.phoneNumber : lead.phoneNumber ? "Phone number found" : "Phone unavailable",
   }));
 
   return (
@@ -95,15 +124,25 @@ export function WorkflowProgress({
       className="w-full min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
     >
       <div className="flex min-w-0 flex-col gap-1">
+        <div className="text-[15px] font-semibold leading-relaxed text-ink sm:text-base">
+          <ShinyText
+            text={status}
+            color="#334155"
+            shineColor="#0284c7"
+            speed={2.4}
+            shineWidth={28}
+            trigger="loop"
+          />
+        </div>
         <BlurText
-          text={status}
+          text={currentStep > WORKFLOW_STEPS.length ? "Your results are ready to review." : "Working through your buyer search now."}
           trigger="load"
           animateBy="words"
-          delay={35}
-          stepDuration={0.3}
-          className="text-[15px] font-semibold leading-relaxed text-ink sm:text-base"
+          delay={25}
+          stepDuration={0.25}
+          className="text-[13px] leading-relaxed text-muted"
         />
-        <p className="text-[13px] leading-relaxed text-muted">
+        <p className="text-[12px] leading-relaxed text-muted-2">
           No messages are sent during this preview. Phone matches are shown only when returned.
         </p>
       </div>
@@ -117,31 +156,33 @@ export function WorkflowProgress({
             frame={false}
             showFooter={false}
             disableStepIndicators
+            transition="none"
             width="100%"
             completedContent={
-              <p className="rounded-lg border border-slate-200 bg-white p-3 text-[13px] leading-relaxed text-muted">
+              <p className="text-[13px] leading-relaxed text-muted">
                 All four workflow steps are complete. Review the matching businesses and contact details below.
               </p>
             }
             className="!w-full"
+            contentClassName="!my-0 !overflow-visible"
           >
             <Step title="1. Understanding Offer & Target Buyers">
-              <p className="rounded-lg border border-slate-200 bg-white p-3 text-[13px] leading-relaxed text-muted">
+              <p className="text-[13px] leading-relaxed text-muted">
                 Building a clear buyer profile from the information you shared.
               </p>
             </Step>
             <Step title="2. Finding Matching Businesses">
-              <p className="rounded-lg border border-slate-200 bg-white p-3 text-[13px] leading-relaxed text-muted">
+              <p className="text-[13px] leading-relaxed text-muted">
                 Searching businesses in your target market.
               </p>
             </Step>
             <Step title="3. Locating Decision-Maker Phone Numbers">
-              <p className="rounded-lg border border-slate-200 bg-white p-3 text-[13px] leading-relaxed text-muted">
+              <p className="text-[13px] leading-relaxed text-muted">
                 Looking for founders, owners, headmasters, directors, and managers first.
               </p>
             </Step>
             <Step title="4. Crafting Tailored Outreach Pitches">
-              <p className="rounded-lg border border-slate-200 bg-white p-3 text-[13px] leading-relaxed text-muted">
+              <p className="text-[13px] leading-relaxed text-muted">
                 Preparing a short pitch for each available match.
               </p>
             </Step>
@@ -188,7 +229,7 @@ export function WorkflowProgress({
           {items.length ? (
             <AnimatedList
               items={items}
-              renderItem={(_item, index) => <LeadPreview lead={leads[index]} />}
+              renderItem={(_item, index) => <LeadPreview lead={leads[index]} unlocked={unlocked} />}
               theme="light"
               frame={false}
               width="100%"

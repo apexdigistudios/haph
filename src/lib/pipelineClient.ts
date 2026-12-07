@@ -68,6 +68,7 @@ export async function performPipeline(
       icpSummary: started.icpSummary,
       leads: started.leads,
       estimatedMatches: started.estimatedMatches,
+      sampleRunId: started.sampleRunId,
     };
 
     for (let attempt = 0; attempt < 60; attempt += 1) {

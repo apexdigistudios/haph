@@ -1,4 +1,9 @@
-import { getPipelineTaskStatus, PipelineError } from "../../src/server/pipeline/index.js";
+import {
+  getPipelineTaskStatus,
+  parsePipelineRequest,
+  PipelineError,
+} from "../../src/server/pipeline/index.js";
+import { persistSampleRun } from "../../src/server/samplePersistence.js";
 
 interface ApiRequest {
   method?: string;
@@ -25,7 +30,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
   try {
     const result = await getPipelineTaskStatus(taskId, req.body);
-    return res.status(200).json(result);
+    const body =
+      req.body && typeof req.body === "object" && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const request = parsePipelineRequest(body.request);
+    const sampleRunId = typeof body.sampleRunId === "string" ? body.sampleRunId : undefined;
+    const saved = await persistSampleRun(request, result, sampleRunId);
+    return res.status(200).json(saved);
   } catch (error) {
     if (!(error instanceof PipelineError)) {
       console.error("Sample task status lookup failed.", error);

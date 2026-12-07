@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRoute } from "./lib/route";
-import { getSampleResult, saveSampleResult } from "./lib/sampleResults";
+import {
+  getSampleResult,
+  getSampleSessionToken,
+  saveSampleResult,
+} from "./lib/sampleResults";
 import { performPipeline } from "./lib/pipelineClient";
+import { startAuthSync } from "./lib/authSync";
 import { Navbar } from "./components/Navbar";
 import { Hero, type HeroSubmission } from "./components/Hero";
 import { StatsBar } from "./components/StatsBar";
@@ -23,6 +28,8 @@ import { WorkflowProgress } from "./components/WorkflowProgress";
 import type { PipelineResult } from "./server/pipeline/types";
 import type { SavedSampleResult } from "./lib/sampleResults";
 import { LegalPage } from "./components/LegalPage";
+import { AuthView } from "./components/AuthView";
+import { CampaignSetupView } from "./components/CampaignSetupView";
 import { TERMS_INTRO, TERMS_SECTIONS, TERMS_NOTE, PRIVACY_INTRO, PRIVACY_SECTIONS, PRIVACY_NOTE } from "./config/legal";
 
 export default function App() {
@@ -53,6 +60,32 @@ export default function App() {
     return () => timers.forEach(window.clearTimeout);
   }, [loading]);
 
+  useEffect(() => startAuthSync(), []);
+
+  useEffect(() => {
+    if (!loading || !activeSample) return;
+    const sampleId = activeSample.id;
+    const advance = (step: number) => {
+      setActiveSample((current) => {
+        if (!current || current.id !== sampleId || current.saved.data.status !== "processing") {
+          return current;
+        }
+        const saved = {
+          ...current.saved,
+          data: { ...current.saved.data, workflowStep: step },
+        };
+        saveSampleResult(saved, sampleId);
+        return { id: sampleId, saved };
+      });
+    };
+    const timers = [
+      window.setTimeout(() => advance(2), 1800),
+      window.setTimeout(() => advance(3), 5000),
+      window.setTimeout(() => advance(4), 10000),
+    ];
+    return () => timers.forEach(window.clearTimeout);
+  }, [loading, activeSample?.id]);
+
   const goHome = useCallback(() => {
     window.location.hash = "/";
   }, []);
@@ -62,37 +95,56 @@ export default function App() {
     setWorkflowStep(1);
     setLookupError(null);
     setActiveSample(null);
-    let sampleId: string | undefined;
-    let latestSaved: SavedSampleResult | undefined;
+    const sampleSessionToken = getSampleSessionToken();
+    const website = submission.mode === "website" ? submission.value : undefined;
+    const description =
+      submission.businessDescription ||
+      (submission.mode === "description" ? submission.value : undefined);
+    const placeholder: PipelineResult = {
+      engineUsed: "mock",
+      status: "processing",
+      workflowStep: 1,
+      sampleSessionToken,
+      businessSummary: description || (website ? `Reading ${website} to understand your offer.` : "Understanding your offer."),
+      icpSummary: `Decision makers at ${submission.targetAudience || "your ideal buyer"} in ${submission.location || "your target market"}.`,
+      estimatedMatches: 0,
+      estimatedReplies: 0,
+      estimatedMeetings: 0,
+      leads: [],
+      deliveryNote: "Preparing your sample. No messages have been sent.",
+    };
+    let latestSaved: SavedSampleResult = {
+      data: placeholder,
+      selectedVolume,
+      sampleSessionToken,
+    };
+    let sampleId = saveSampleResult(latestSaved);
+    setActiveSample({ id: sampleId, saved: latestSaved });
+    window.location.hash = `#/sample/${encodeURIComponent(sampleId)}`;
 
     const publishProgress = (result: PipelineResult) => {
-      const isFirstUpdate = !sampleId;
-      const saved = { data: result, selectedVolume };
+      const saved = { data: result, selectedVolume, sampleSessionToken };
       latestSaved = saved;
       sampleId = saveSampleResult(saved, sampleId);
       setActiveSample({ id: sampleId, saved });
-      if (isFirstUpdate) {
-        window.location.hash = `#/sample/${encodeURIComponent(sampleId)}`;
-      }
     };
 
     try {
       await performPipeline(
         {
-          domain: submission.mode === "website" ? submission.value : undefined,
-          businessDescription:
-            submission.businessDescription ||
-            (submission.mode === "description" ? submission.value : undefined),
+          domain: website,
+          businessDescription: description,
           targetAudience: submission.targetAudience,
           location: submission.location,
           niche: submission.niche,
+          sampleSessionToken,
         },
         publishProgress
       ).then(publishProgress);
     } catch (error) {
       console.error("Unable to open the sample results page.", error);
       const message = "We couldn't finish preparing your sample. Please try again.";
-      if (sampleId && latestSaved) {
+      if (sampleId) {
         const failed = {
           ...latestSaved,
           data: {
@@ -171,6 +223,39 @@ export default function App() {
                   : getSampleResult(route.slug)
               }
             />
+          </main>
+          <Footer />
+        </div>
+      </div>
+    );
+  }
+
+  if (route.name === "auth") {
+    return (
+      <div className="relative min-h-screen bg-canvas text-ink antialiased">
+        <div className="relative z-10">
+          <Navbar />
+          <main>
+            <AuthView
+              sampleRunId={route.sampleRunId}
+              onBack={() => {
+                window.location.hash = `#/sample/${encodeURIComponent(route.sampleSlug)}`;
+              }}
+            />
+          </main>
+          <Footer />
+        </div>
+      </div>
+    );
+  }
+
+  if (route.name === "campaign") {
+    return (
+      <div className="relative min-h-screen bg-canvas text-ink antialiased">
+        <div className="relative z-10">
+          <Navbar />
+          <main>
+            <CampaignSetupView sampleRunId={route.sampleRunId} onBack={goHome} />
           </main>
           <Footer />
         </div>
