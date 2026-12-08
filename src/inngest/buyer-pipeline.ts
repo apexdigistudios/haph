@@ -1,6 +1,6 @@
 import { inngest } from "./client";
 import { callTreg } from "@/lib/treg";
-import { supabaseAdmin } from "@/lib/supabase";
+import { logSupabaseFailure, supabaseAdmin } from "@/lib/supabase";
 import { callGroqJson } from "@/lib/groq";
 import {
   OfferProfileSchema,
@@ -35,10 +35,58 @@ async function updateProgress(
   progressMessage: string,
   status?: string
 ) {
-  await supabaseAdmin
-    .from("campaigns")
-    .update({ progress_message: progressMessage, ...(status ? { status } : {}) })
-    .eq("id", campaignId);
+  if (!supabaseAdmin) {
+    logSupabaseFailure(
+      "campaign progress update",
+      new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
+    );
+    return;
+  }
+
+  try {
+    const { error } = await supabaseAdmin
+      .from("campaigns")
+      .update({ progress_message: progressMessage, ...(status ? { status } : {}) })
+      .eq("id", campaignId);
+    if (error) logSupabaseFailure("campaign progress update", error);
+  } catch (error) {
+    logSupabaseFailure("campaign progress update", error);
+  }
+}
+
+async function updateOfferSummary(campaignId: string, offerSummary: string) {
+  if (!supabaseAdmin) return;
+  try {
+    const { error } = await supabaseAdmin
+      .from("campaigns")
+      .update({ offer_summary: offerSummary })
+      .eq("id", campaignId);
+    if (error) logSupabaseFailure("campaign offer summary update", error);
+  } catch (error) {
+    logSupabaseFailure("campaign offer summary update", error);
+  }
+}
+
+async function insertLead(lead: Record<string, unknown>): Promise<boolean> {
+  if (!supabaseAdmin) {
+    logSupabaseFailure(
+      "lead insert",
+      new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
+    );
+    return false;
+  }
+
+  try {
+    const { error } = await supabaseAdmin.from("leads").insert(lead);
+    if (error) {
+      logSupabaseFailure("lead insert", error);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    logSupabaseFailure("lead insert", error);
+    return false;
+  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -231,10 +279,7 @@ export const buyerPipeline = inngest.createFunction(
         niche || "not specified",
         regions
       );
-      await supabaseAdmin
-        .from("campaigns")
-        .update({ offer_summary: profile.seller_summary })
-        .eq("id", campaignId);
+      await updateOfferSummary(campaignId, profile.seller_summary);
       return profile;
     });
 
@@ -383,7 +428,7 @@ export const buyerPipeline = inngest.createFunction(
             evaluation.personalization_hook
           );
 
-          await supabaseAdmin.from("leads").insert({
+          const saved = await insertLead({
             campaign_id: campaignId,
             company_name: candidate.name,
             website: candidate.domain,
@@ -401,6 +446,14 @@ export const buyerPipeline = inngest.createFunction(
             whatsapp_draft: drafts.whatsapp_body,
             human_approved: false,
           });
+          if (!saved) {
+            await updateProgress(
+              campaignId,
+              "We couldn't save the buyer results. Please try again.",
+              "FAILED"
+            );
+            return { added: addedInBatch, failed: true };
+          }
           addedInBatch++;
         }
 
@@ -408,10 +461,11 @@ export const buyerPipeline = inngest.createFunction(
           campaignId,
           `Qualifying buyers (${qualifiedCount + addedInBatch}/${targetLeadCount} verified)...`
         );
-        return addedInBatch;
+        return { added: addedInBatch, failed: false };
       });
 
-      qualifiedCount += batchQualified;
+      qualifiedCount += batchQualified.added;
+      if (batchQualified.failed) return { campaignId, qualifiedCount, failed: true };
     }
 
     await step.run("finalize-campaign", async () => {

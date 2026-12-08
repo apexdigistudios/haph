@@ -50,6 +50,16 @@ interface CampaignResponse {
   leads: CampaignLead[];
 }
 
+class CampaignRequestError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string
+  ) {
+    super(message);
+    this.name = "CampaignRequestError";
+  }
+}
+
 async function readJson<T>(response: Response): Promise<T> {
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
@@ -57,10 +67,17 @@ async function readJson<T>(response: Response): Promise<T> {
       payload && typeof payload === "object" && "error" in payload
         ? String((payload as { error?: unknown }).error)
         : "The buyer pipeline request failed.";
-    throw new Error(message);
+    const code =
+      payload && typeof payload === "object" && "code" in payload
+        ? String((payload as { code?: unknown }).code)
+        : undefined;
+    throw new CampaignRequestError(message, code);
   }
   if (!payload || typeof payload !== "object") {
-    throw new Error("The buyer pipeline returned an invalid response.");
+    throw new CampaignRequestError(
+      "The buyer pipeline returned an invalid response.",
+      "INVALID_RESPONSE"
+    );
   }
   return payload as T;
 }
@@ -91,7 +108,7 @@ function pause(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-export async function performCampaignPipeline(
+async function runCampaignPipeline(
   request: CampaignRequest,
   onProgress?: (result: PipelineResult) => void
 ): Promise<PipelineResult> {
@@ -136,11 +153,12 @@ export async function performCampaignPipeline(
     const campaign = payload.campaign;
     const leads = (payload.leads || []).map(mapLead);
     const complete = campaign.status === "READY_FOR_REVIEW";
+    const failed = campaign.status === "FAILED";
 
     latest = {
       engineUsed: "treg",
-      status: complete ? "completed" : "processing",
-      workflowStep: complete ? 5 : Math.min(4, 2 + leads.length),
+      status: complete ? "completed" : failed ? "failed" : "processing",
+      workflowStep: complete || failed ? 5 : Math.min(4, 2 + leads.length),
       sampleRunId: campaign.id,
       businessSummary:
         campaign.offer_summary ||
@@ -155,10 +173,52 @@ export async function performCampaignPipeline(
       estimatedMeetings: Math.round(leads.length * 0.27 * 0.3),
       leads,
       deliveryNote: "No emails or WhatsApp messages have been sent.",
+      ...(failed
+        ? {
+            errorMessage:
+              campaign.progress_message ||
+              "The buyer search could not save its results. Please try again.",
+          }
+        : {}),
     };
     onProgress?.(latest);
-    if (complete) return latest;
+    if (complete || failed) return latest;
   }
 
   throw new Error("The buyer pipeline is taking longer than expected. Please try again.");
+}
+
+export async function performCampaignPipeline(
+  request: CampaignRequest,
+  onProgress?: (result: PipelineResult) => void
+): Promise<PipelineResult> {
+  try {
+    return await runCampaignPipeline(request, onProgress);
+  } catch (error) {
+    if (
+      !(error instanceof CampaignRequestError) ||
+      error.code !== "CAMPAIGN_STORAGE_UNAVAILABLE"
+    ) {
+      throw error;
+    }
+
+    const fallback: PipelineResult = {
+      engineUsed: "mock",
+      status: "failed",
+      workflowStep: 1,
+      businessSummary:
+        request.plainTextOffer ||
+        `Analyzing ${request.websiteUrl || "your offer"}`,
+      icpSummary: `Decision makers at ${request.targetRoles || "your ideal buyers"} in ${request.regions.join(", ")}`,
+      estimatedMatches: 0,
+      estimatedReplies: 0,
+      estimatedMeetings: 0,
+      leads: [],
+      deliveryNote: "No emails or WhatsApp messages have been sent.",
+      errorMessage:
+        "We couldn't save your sample results just now. Please try again shortly.",
+    };
+    onProgress?.(fallback);
+    return fallback;
+  }
 }

@@ -9,6 +9,7 @@ create extension if not exists pgcrypto;
 -- 0. Asynchronous buyer pipeline ------------------------------------------
 create table if not exists public.campaigns (
   id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users (id) on delete cascade,
   source_url text,
   plain_text_offer text,
   niche text,
@@ -24,7 +25,8 @@ create table if not exists public.campaigns (
 
 alter table public.campaigns
   add column if not exists niche text,
-  add column if not exists sample_session_token text;
+  add column if not exists sample_session_token text,
+  add column if not exists user_id uuid references auth.users (id) on delete cascade;
 
 create table if not exists public.leads (
   id uuid primary key default gen_random_uuid(),
@@ -196,13 +198,48 @@ create unique index if not exists outreach_campaigns_user_sample_unique
   on public.outreach_campaigns (user_id, sample_run_id);
 
 -- Row Level Security --------------------------------------------------------
+grant usage on schema public to authenticated, service_role;
+
 alter table public.profiles enable row level security;
+alter table public.campaigns enable row level security;
+alter table public.leads enable row level security;
+alter table public.treg_usage_logs enable row level security;
 alter table public.onboarding_profiles enable row level security;
 alter table public.sample_runs enable row level security;
 alter table public.outreach_campaigns enable row level security;
 alter table public.scraper_cache enable row level security;
 alter table public.lead_search_cache enable row level security;
 alter table public.ai_fit_cache enable row level security;
+
+revoke all on public.campaigns from anon;
+grant select, insert, update, delete on public.campaigns to authenticated;
+grant all on public.campaigns to service_role;
+revoke all on public.leads, public.treg_usage_logs from anon, authenticated;
+grant all on public.leads, public.treg_usage_logs to service_role;
+
+drop policy if exists "campaigns: owner read" on public.campaigns;
+drop policy if exists "campaigns: owner insert" on public.campaigns;
+drop policy if exists "campaigns: owner update" on public.campaigns;
+drop policy if exists "campaigns: owner delete" on public.campaigns;
+drop policy if exists "campaigns: service role access" on public.campaigns;
+create policy "campaigns: owner read" on public.campaigns
+  for select to authenticated using (auth.uid() = user_id);
+create policy "campaigns: owner insert" on public.campaigns
+  for insert to authenticated with check (auth.uid() = user_id);
+create policy "campaigns: owner update" on public.campaigns
+  for update to authenticated using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+create policy "campaigns: owner delete" on public.campaigns
+  for delete to authenticated using (auth.uid() = user_id);
+create policy "campaigns: service role access" on public.campaigns
+  for all to service_role using (true) with check (true);
+
+drop policy if exists "leads: service role access" on public.leads;
+create policy "leads: service role access" on public.leads
+  for all to service_role using (true) with check (true);
+drop policy if exists "treg usage: service role access" on public.treg_usage_logs;
+create policy "treg usage: service role access" on public.treg_usage_logs
+  for all to service_role using (true) with check (true);
 
 drop policy if exists "profiles: owner read" on public.profiles;
 drop policy if exists "profiles: owner insert" on public.profiles;

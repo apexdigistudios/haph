@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { supabaseAdmin } from "./supabase";
+import { logSupabaseFailure, supabaseAdmin } from "./supabase";
 
 const TREG_BASE_URL = "https://treg.to";
 
@@ -13,14 +13,21 @@ export async function callTreg(
     .update(`${toolSlug}:${JSON.stringify(payload)}`)
     .digest("hex");
 
-  const { data: cached } = await supabaseAdmin
-    .from("treg_usage_logs")
-    .select("raw_response")
-    .eq("request_hash", hash)
-    .maybeSingle();
+  if (supabaseAdmin) {
+    try {
+      const { data: cached, error } = await supabaseAdmin
+        .from("treg_usage_logs")
+        .select("raw_response")
+        .eq("request_hash", hash)
+        .maybeSingle();
 
-  if (cached?.raw_response && typeof cached.raw_response === "object") {
-    return cached.raw_response as Record<string, unknown>;
+      if (error) logSupabaseFailure("Treg cache read", error);
+      if (cached?.raw_response && typeof cached.raw_response === "object") {
+        return cached.raw_response as Record<string, unknown>;
+      }
+    } catch (error) {
+      logSupabaseFailure("Treg cache read", error);
+    }
   }
 
   const token = process.env.TREG_API_TOKEN?.trim() || process.env.TREG_TOKEN?.trim();
@@ -46,12 +53,19 @@ export async function callTreg(
   }
 
   const data = (await response.json()) as Record<string, unknown>;
-  await supabaseAdmin.from("treg_usage_logs").insert({
-    campaign_id: campaignId,
-    tool_endpoint: toolSlug,
-    request_hash: hash,
-    raw_response: data,
-  });
+  if (supabaseAdmin) {
+    try {
+      const { error } = await supabaseAdmin.from("treg_usage_logs").insert({
+        campaign_id: campaignId,
+        tool_endpoint: toolSlug,
+        request_hash: hash,
+        raw_response: data,
+      });
+      if (error) logSupabaseFailure("Treg cache write", error);
+    } catch (error) {
+      logSupabaseFailure("Treg cache write", error);
+    }
+  }
 
   return data;
 }
