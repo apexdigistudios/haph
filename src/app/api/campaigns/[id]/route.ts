@@ -22,10 +22,10 @@ export async function GET(
     if (!supabaseAdmin) {
       return jsonResponse(
         {
-          error: "Campaign storage is temporarily unavailable. Please try again.",
-          code: "CAMPAIGN_STORAGE_UNAVAILABLE",
+          error: "This sample was created without persistent campaign storage.",
+          code: "CAMPAIGN_STORAGE_DISABLED",
         },
-        503
+        404
       );
     }
 

@@ -118,11 +118,48 @@ async function runCampaignPipeline(
     body: JSON.stringify(request),
   });
   const started = await readJson<{
-    campaignId: string;
+    campaignId?: string | null;
     status: string;
     businessSummary?: string;
     icpSummary?: string;
+    estimatedMatches?: number;
+    estimatedReplies?: number;
+    estimatedMeetings?: number;
+    deliveryNote?: string;
+    warningMessage?: string;
+    leads?: CampaignLead[];
   }>(startResponse);
+
+  if (started.status === "completed" && !started.campaignId) {
+    const result: PipelineResult = {
+      engineUsed: "mock",
+      status: "completed",
+      workflowStep: 5,
+      businessSummary:
+        started.businessSummary ||
+        request.plainTextOffer ||
+        `Analyzing ${request.websiteUrl || "your offer"}`,
+      icpSummary:
+        started.icpSummary ||
+        `Decision makers at ${request.targetRoles || "your ideal buyers"} in ${request.regions.join(", ")}`,
+      estimatedMatches: started.estimatedMatches || 0,
+      estimatedReplies: started.estimatedReplies || 0,
+      estimatedMeetings: started.estimatedMeetings || 0,
+      leads: (started.leads || []).map(mapLead),
+      deliveryNote:
+        started.deliveryNote || "No emails or WhatsApp messages have been sent.",
+      warningMessage: started.warningMessage,
+    };
+    onProgress?.(result);
+    return result;
+  }
+
+  if (!started.campaignId) {
+    throw new CampaignRequestError(
+      "The buyer pipeline did not return a campaign ID.",
+      "INVALID_RESPONSE"
+    );
+  }
 
   let latest: PipelineResult = {
     engineUsed: "treg",

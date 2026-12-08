@@ -25,6 +25,32 @@ function storageUnavailable(error?: unknown): NextResponse {
   );
 }
 
+function nonPersistentSample(
+  plainTextOffer: string,
+  websiteUrl: string,
+  targetRoles: string,
+  regions: string[]
+): NextResponse {
+  console.warn(
+    "[api/campaigns] Returning a non-persistent fallback preview because Supabase server credentials are not configured."
+  );
+  return jsonResponse({
+    campaignId: null,
+    status: "completed",
+    businessSummary:
+      plainTextOffer || `We reviewed the offer at ${websiteUrl}.`,
+    icpSummary: `Decision makers at ${targetRoles || "your ideal buyers"} in ${regions.join(", ")}`,
+    estimatedMatches: 0,
+    estimatedReplies: 0,
+    estimatedMeetings: 0,
+    leads: [],
+    deliveryNote:
+      "No buyer search or outreach was run, and no emails or WhatsApp messages have been sent.",
+    warningMessage:
+      "Sample search is in preview mode because campaign storage is not configured. No buyer records were saved.",
+  });
+}
+
 export async function POST(req: Request) {
   try {
     let body: Record<string, unknown>;
@@ -103,8 +129,11 @@ export async function POST(req: Request) {
     }
 
     if (!supabaseAdmin) {
-      return storageUnavailable(
-        new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
+      return nonPersistentSample(
+        plainTextOffer,
+        websiteUrl,
+        targetRoles,
+        regions
       );
     }
 
