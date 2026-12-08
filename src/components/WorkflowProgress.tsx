@@ -3,7 +3,7 @@ import BlurText from "./BlurText";
 import CountUp from "./CountUp";
 import ShinyText from "./ShinyText";
 import { Step, default as Stepper } from "./Stepper";
-import type { SampleLead } from "../server/pipeline/types";
+import type { SampleLead } from "../lib/campaignTypes";
 
 interface WorkflowProgressProps {
   step: number;
@@ -73,16 +73,16 @@ function LeadPreview({ lead, unlocked }: { lead: SampleLead; unlocked: boolean }
       </div>
 
       <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">Why this buyer fits</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">WHY THIS BUYER FITS</p>
         <p className="mt-1.5 break-words text-[13px] leading-relaxed text-ink">
           {lead.fitReason || lead.hookSignal}
         </p>
-        <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-2">Preview hook</p>
+        <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-2">PREVIEW HOOK</p>
         <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-relaxed text-muted">
-          {lead.hookSignal.slice(0, 140)}
+          {lead.hookSignal}
         </p>
         <div className="mt-3 border-t border-slate-200 pt-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">Tailored pitch</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-2">TAILORED PITCH</p>
           <p
             aria-hidden={!unlocked}
             className={`mt-1.5 whitespace-pre-line break-words text-[13px] leading-relaxed text-ink ${unlocked ? "" : "select-none blur-sm"}`}

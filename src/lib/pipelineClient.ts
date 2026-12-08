@@ -1,91 +1,164 @@
-import { createMockPipelineResult } from "./mockPipeline";
-import type {
-  PipelineRequest,
-  PipelineResult,
-  PipelineStatusContext,
-} from "../server/pipeline/types";
+import type { PipelineResult, SampleLead } from "./campaignTypes";
 
-class PipelineUnavailableError extends Error {}
+interface CampaignRequest {
+  websiteUrl?: string;
+  plainTextOffer?: string;
+  targetRoles?: string;
+  niche?: string;
+  sample_session_token?: string;
+  regions: string[];
+  tier: "FREE_SAMPLE" | "PAID_SPRINT";
+}
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new PipelineUnavailableError("The sample API is unavailable.");
-  }
+interface CampaignLead {
+  id: string;
+  company_name: string;
+  website: string;
+  country?: string;
+  contact_name?: string;
+  job_title?: string;
+  email?: string;
+  phone?: string;
+  linkedin_url?: string;
+  fit_score?: number;
+  fit_reason?: string;
+  personalization_hook?: string;
+  email_subject?: string;
+  email_draft?: string;
+  whatsapp_draft?: string;
+}
 
-  let text: string;
-  try {
-    text = await response.text();
-  } catch {
-    throw new Error("The sample API response could not be read.");
-  }
+interface CampaignResponse {
+  campaign: {
+    id: string;
+    source_url?: string;
+    plain_text_offer?: string;
+    offer_summary?: string;
+    target_roles?: string;
+    target_regions?: string[];
+    status?: string;
+    progress_message?: string;
+  };
+  campaignId?: string;
+  status?: string;
+  businessSummary?: string;
+  icpSummary?: string;
+  estimatedMatches?: number;
+  estimatedReplies?: number;
+  estimatedMeetings?: number;
+  deliveryNote?: string;
+  leads: CampaignLead[];
+}
 
-  let payload: unknown;
-  try {
-    payload = JSON.parse(text);
-  } catch {
-    throw new Error("The sample API returned a non-JSON response.");
-  }
-
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("The sample API returned an invalid JSON response.");
-  }
-
-  const data = payload as T & { error?: unknown };
+async function readJson<T>(response: Response): Promise<T> {
+  const payload = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(
-      typeof data.error === "string" ? data.error : "The sample request could not be completed."
-    );
+    const message =
+      payload && typeof payload === "object" && "error" in payload
+        ? String((payload as { error?: unknown }).error)
+        : "The buyer pipeline request failed.";
+    throw new Error(message);
   }
-  return data;
+  if (!payload || typeof payload !== "object") {
+    throw new Error("The buyer pipeline returned an invalid response.");
+  }
+  return payload as T;
+}
+
+function mapLead(lead: CampaignLead): SampleLead {
+  const tailoredPitch =
+    lead.email_draft?.trim() ||
+    lead.whatsapp_draft?.trim() ||
+    "A tailored outreach pitch is being prepared.";
+  return {
+    id: lead.id,
+    companyName: lead.company_name,
+    website: lead.website,
+    location: lead.country || "Target market",
+    decisionMaker: lead.contact_name || "Decision Maker",
+    role: lead.job_title || "Decision Maker",
+    phoneNumber: lead.phone || undefined,
+    phoneType: lead.phone ? "decision-maker" : undefined,
+    contactHint: lead.email || lead.linkedin_url || "Contact details pending",
+    hookSignal: lead.personalization_hook || "A specific buying signal is being verified.",
+    fitReason: lead.fit_reason,
+    draftPitch: tailoredPitch,
+    channel: lead.email ? "email-ready" : "whatsapp-ready",
+  };
 }
 
 function pause(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-export async function performPipeline(
-  request: PipelineRequest,
+export async function performCampaignPipeline(
+  request: CampaignRequest,
   onProgress?: (result: PipelineResult) => void
 ): Promise<PipelineResult> {
-  try {
-    const started = await postJson<PipelineResult>("/api/sample", request);
-    onProgress?.(started);
-    if (started.status === "completed") return started;
-    if (!started.taskId) {
-      throw new Error("The sample service did not return a task ID.");
-    }
+  const startResponse = await fetch("/api/campaigns", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
+  const started = await readJson<{
+    campaignId: string;
+    status: string;
+    businessSummary?: string;
+    icpSummary?: string;
+  }>(startResponse);
 
-    const context: PipelineStatusContext = {
-      request,
-      businessSummary: started.businessSummary,
-      icpSummary: started.icpSummary,
-      leads: started.leads,
-      estimatedMatches: started.estimatedMatches,
-      sampleRunId: started.sampleRunId,
+  let latest: PipelineResult = {
+    engineUsed: "treg",
+    status: "processing",
+    workflowStep: 1,
+    sampleRunId: started.campaignId,
+    businessSummary:
+      started.businessSummary ||
+      request.plainTextOffer ||
+      `Analyzing ${request.websiteUrl || "your offer"}`,
+    icpSummary:
+      started.icpSummary ||
+      `Decision makers at ${request.targetRoles || "your ideal buyers"} in ${request.regions.join(", ")}`,
+    estimatedMatches: 0,
+    estimatedReplies: 0,
+    estimatedMeetings: 0,
+    leads: [],
+    deliveryNote: "No emails or WhatsApp messages have been sent.",
+  };
+  onProgress?.(latest);
+
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    await pause(attempt === 0 ? 500 : 2000);
+    const statusResponse = await fetch(
+      `/api/campaigns/${encodeURIComponent(started.campaignId)}`
+    );
+    const payload = await readJson<CampaignResponse>(statusResponse);
+    const campaign = payload.campaign;
+    const leads = (payload.leads || []).map(mapLead);
+    const complete = campaign.status === "READY_FOR_REVIEW";
+
+    latest = {
+      engineUsed: "treg",
+      status: complete ? "completed" : "processing",
+      workflowStep: complete ? 5 : Math.min(4, 2 + leads.length),
+      sampleRunId: campaign.id,
+      businessSummary:
+        campaign.offer_summary ||
+        campaign.plain_text_offer ||
+        request.plainTextOffer ||
+        `Analyzing ${request.websiteUrl || "your offer"}`,
+      icpSummary:
+        campaign.target_roles ||
+        `${request.targetRoles || "your ideal buyers"} in ${(campaign.target_regions || request.regions).join(", ")}`,
+      estimatedMatches: leads.length,
+      estimatedReplies: Math.round(leads.length * 0.27),
+      estimatedMeetings: Math.round(leads.length * 0.27 * 0.3),
+      leads,
+      deliveryNote: "No emails or WhatsApp messages have been sent.",
     };
-
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-      await pause(2000);
-      const result = await postJson<PipelineResult>(
-        `/api/status/${encodeURIComponent(started.taskId)}`,
-        context
-      );
-      onProgress?.(result);
-      if (result.status === "completed") return result;
-    }
-
-    throw new Error("Your sample is taking longer than expected. Please try again shortly.");
-  } catch (error) {
-    if (process.env.NODE_ENV !== "production" && error instanceof PipelineUnavailableError) {
-      return createMockPipelineResult(request);
-    }
-    throw error;
+    onProgress?.(latest);
+    if (complete) return latest;
   }
+
+  throw new Error("The buyer pipeline is taking longer than expected. Please try again.");
 }

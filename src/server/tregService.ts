@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { getResearchCache, setResearchCache } from "./researchCache.js";
+import { getResearchCache, setResearchCache } from "./researchCache";
 
 /**
  * Treg (https://treg.to) Server-Side API Integration

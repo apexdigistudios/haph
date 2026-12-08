@@ -1,4 +1,4 @@
-import type { PipelineResult } from "../server/pipeline/types";
+import type { PipelineResult } from "./campaignTypes";
 
 const SAMPLE_RESULT_PREFIX = "hafnyx_pipeline_sample_";
 export const SAMPLE_SESSION_TOKEN_KEY = "hafnyx_sample_session_token";

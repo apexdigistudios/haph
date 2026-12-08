@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { PipelineRequest, PipelineResult } from "./pipeline/types.js";
+import type { PipelineRequest, PipelineResult } from "@/lib/campaignTypes";
 import {
   getSupabaseServerConfig,
   readSupabaseRows,
   writeSupabaseRows,
-} from "./supabaseRest.js";
+} from "./supabaseRest";
 
 const memorySampleRuns = new Map<string, { sessionToken: string; budgetGhs?: number; leads?: number }>();
 

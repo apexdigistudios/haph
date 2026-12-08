@@ -6,6 +6,56 @@
 
 create extension if not exists pgcrypto;
 
+-- 0. Asynchronous buyer pipeline ------------------------------------------
+create table if not exists public.campaigns (
+  id uuid primary key default gen_random_uuid(),
+  source_url text,
+  plain_text_offer text,
+  niche text,
+  sample_session_token text,
+  offer_summary text,
+  target_roles text,
+  target_regions text[] default array['Ghana', 'United States', 'United Kingdom'],
+  tier text default 'FREE_SAMPLE' check (tier in ('FREE_SAMPLE', 'PAID_SPRINT')),
+  status text default 'PROCESSING',
+  progress_message text default 'Initializing pipeline...',
+  created_at timestamptz default now()
+);
+
+alter table public.campaigns
+  add column if not exists niche text,
+  add column if not exists sample_session_token text;
+
+create table if not exists public.leads (
+  id uuid primary key default gen_random_uuid(),
+  campaign_id uuid references public.campaigns(id) on delete cascade,
+  company_name text not null,
+  website text not null,
+  country text,
+  contact_name text,
+  job_title text,
+  email text,
+  phone text,
+  linkedin_url text,
+  fit_score int check (fit_score between 0 and 98),
+  fit_reason text,
+  personalization_hook text,
+  email_subject text,
+  email_draft text,
+  whatsapp_draft text,
+  human_approved boolean default false,
+  created_at timestamptz default now()
+);
+
+create table if not exists public.treg_usage_logs (
+  id uuid primary key default gen_random_uuid(),
+  campaign_id uuid references public.campaigns(id) on delete cascade,
+  tool_endpoint text not null,
+  request_hash text unique not null,
+  raw_response jsonb,
+  created_at timestamptz default now()
+);
+
 -- 1. One row per authenticated user ----------------------------------------
 create table if not exists public.profiles (
   id                   uuid primary key references auth.users (id) on delete cascade,

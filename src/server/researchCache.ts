@@ -2,7 +2,7 @@ import {
   getSupabaseServerConfig,
   readSupabaseRows,
   writeSupabaseRows,
-} from "./supabaseRest.js";
+} from "./supabaseRest";
 
 export type ResearchCacheTable = "scraper_cache" | "lead_search_cache" | "ai_fit_cache";
 

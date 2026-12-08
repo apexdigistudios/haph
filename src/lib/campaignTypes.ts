@@ -39,18 +39,8 @@ export interface PipelineRequest {
   businessDescription?: string;
   targetAudience?: string;
   location?: string;
-  /** Accepted for older clients. */
   description?: string;
   niche?: string;
   country?: string;
   sampleSessionToken?: string;
-}
-
-export interface PipelineStatusContext {
-  request: PipelineRequest;
-  businessSummary: string;
-  icpSummary: string;
-  leads: SampleLead[];
-  estimatedMatches: number;
-  sampleRunId?: string;
 }

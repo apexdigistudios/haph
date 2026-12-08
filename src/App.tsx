@@ -7,7 +7,7 @@ import {
   getSampleSessionToken,
   saveSampleResult,
 } from "./lib/sampleResults";
-import { performPipeline } from "./lib/pipelineClient";
+import { performCampaignPipeline } from "./lib/pipelineClient";
 import { startAuthSync } from "./lib/authSync";
 import { Navbar } from "./components/Navbar";
 import { Hero, type HeroSubmission } from "./components/Hero";
@@ -27,7 +27,7 @@ import { Footer } from "./components/Footer";
 import { DotPattern } from "./components/ui/dot-pattern";
 import { SamplePreviewView } from "./components/SamplePreviewView";
 import { WorkflowProgress } from "./components/WorkflowProgress";
-import type { PipelineResult } from "./server/pipeline/types";
+import type { PipelineResult } from "./lib/campaignTypes";
 import type { SavedSampleResult } from "./lib/sampleResults";
 import { LegalPage } from "./components/LegalPage";
 import { AuthView } from "./components/AuthView";
@@ -132,17 +132,24 @@ export default function App() {
     };
 
     try {
-      await performPipeline(
+      await performCampaignPipeline(
         {
-          domain: website,
-          businessDescription: description,
-          targetAudience: submission.targetAudience,
-          location: submission.location,
+          websiteUrl: website,
+          plainTextOffer: description,
+          targetRoles: submission.targetAudience,
           niche: submission.niche,
-          sampleSessionToken,
+          sample_session_token: sampleSessionToken,
+          regions: submission.location
+            ? submission.location.split(/[,;]+/).map((region) => region.trim()).filter(Boolean)
+            : ["Ghana", "United States", "United Kingdom"],
+          tier: "FREE_SAMPLE",
         },
         publishProgress
-      ).then(publishProgress);
+      ).then((campaignResult) => {
+        sampleId = campaignResult.sampleRunId || sampleId;
+        window.location.hash = `#/sample/${encodeURIComponent(sampleId)}`;
+        publishProgress(campaignResult);
+      });
     } catch (error) {
       console.error("Unable to open the sample results page.", error);
       const message = "We couldn't finish preparing your sample. Please try again.";

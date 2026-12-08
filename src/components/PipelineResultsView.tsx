@@ -6,7 +6,7 @@ import { WorkflowProgress } from "./WorkflowProgress";
 import CountUp from "./CountUp";
 import { PENDING_CAMPAIGN_KEY } from "../lib/sampleResults";
 import { getSupabaseClient } from "../lib/supabaseClient";
-import type { PipelineResult } from "../server/pipeline/types";
+import type { PipelineResult } from "../lib/campaignTypes";
 
 interface PipelineResultsViewProps {
   result: PipelineResult;
